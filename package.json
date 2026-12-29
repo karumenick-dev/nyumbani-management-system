@@ -1,10 +1,11 @@
 {
   "name": "nyumbani-management-system",
   "version": "1.0.0",
-  "description": "A modular web application with RESTful API integration, persistent JSON Server data storage, dynamic UI feedback, and tested JavaScript logic.",
+  "description": "Rent, arrears and defect tracker for a small residential block.",
   "main": "main.js",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=50"
   },
   "repository": {
     "type": "git",
@@ -13,12 +14,12 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "type": "commonjs",
+  "type": "module",
   "bugs": {
     "url": "https://github.com/karumenick-dev/nyumbani-management-system/issues"
   },
   "homepage": "https://github.com/karumenick-dev/nyumbani-management-system#readme",
   "devDependencies": {
-    "jest": "^30.5.2"
+    "jsdom": "^28.1.0"
   }
 }

@@ -1,61 +1,57 @@
 ## nyumbani-management-system
-A modular web application with RESTful API integration, persistent cloud MockAPI backend storage, dynamic UI feedback, and tested JavaScript logic.
+Rent, arrears and residential defect tracker for a small block of units, built with plain JavaScript and a MockAPI backend.
 
 ## Live demo link (GitHub Pages)
 https://karumenick-dev.github.io/nyumbani-management-system/
 
 ## Features list (bullet points)
-* Full CRUD Operations: Perform Create, Read, Update (`PUT`), Partial Update (`PATCH`), and Delete actions via a RESTful API integration (MockAPI).
+* Full CRUD Operations: Perform Create, Read, Update (`PUT`), and Delete actions via a RESTful API integration (MockAPI).
 
-* Responsive & Accessible Design: Adaptable layout built with semantic HTML and a cohesive 3-color palette that scales across mobile, tablet, and desktop screens.
+* Responsive Design: Adaptable layout built with semantic HTML and a cohesive 3-color palette that scales across mobile, tablet, and desktop screens.
 
-* Input Validation & State Feedback: Real-time form input checking, dynamic visual loading indicators, and error notifications for network requests.
+* Input Validation & State Feedback: Checks on unit numbers, names and statuses, with error messages when a request fails.
 
 * Modular JavaScript Architecture: Clean separation of DOM manipulation, network requests, and application logic using ES6 modules.
 
-* Automated Testing: Unit and integration tests maintaining a minimum of 50% test coverage across key JavaScript functions.
+* Automated Testing: Tests that run the app in a simulated browser with a fake backend, with at least 50% line coverage.
 
 ## Technologies used
 * HTML: Semantic markup for accessible, clean document structure without embedded script logic.
 
 * CSS: Responsive web design using media queries, modern layout systems, and custom color properties.
 
-* JavaScript: Modular scripting handling DOM interactions, form validation, and asynchronous HTTP calls (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`).
+* JavaScript: Modular scripting handling DOM interactions, form validation, and asynchronous HTTP calls (`GET`, `POST`, `PUT`, `DELETE`).
 
-* JSON Server: Used during local development and testing to prototype endpoints and structure initial mock data (`db.json`).
+* JSON Server: Used early in development to prototype endpoints and structure the sample data (`db.json`).
 
 * MockAPI: Cloud-hosted mock REST API providing persistent data storage for tenants and defects across application reloads.
 
 * Git & GitHub: Version control utilizing feature branches, pull requests, a Project Board, and continuous deployment via GitHub Pages.
 
-* Testing: Unit tests are written using Node.js's native test runner (`node --test`) to verify API configurations, data schemas, and calculation logic.
-
-Run tests using:
-```bash
-npm test
-```
+* Testing: Node.js's native test runner (`node --test`) with jsdom.
 
 ## How to run it locally
-1. Open the terminal and clone the repository:
+You need Node.js 22.12 or newer to run the tests.
+
+1. Clone the repository and open the folder:
 
    ```bash
    git clone https://github.com/karumenick-dev/nyumbani-management-system.git
+   cd nyumbani-management-system
    ```
 
-2. Navigate into the project directory:
+2. Open `index.html` with the VS Code Live Server extension. Opening the file directly will not work, because the app uses JavaScript modules.
 
-   cd nyumbani-management-system
+## Running the tests
+```bash
+npm install
+npm test
+npm run test:coverage
+```
+The tests use a fake backend, so they do not change the live data.
 
-3. Install project dependencies:
-
-   npm install
-
-4. Start the local mock server and test runner:
-
-   npm run server
-   npm test
-
-5. Open `index.html` in your web browser (or use the VS Code Live Server extension) to view the application live.
+## Limitations
+This is a portfolio demo. It has no login, so anyone can view and change the records. Use made-up data only.
 
 ## One or two sentences on what I learned
 Through building this project, I strengthened my understanding of modular JavaScript organization. I also gained practical experience in how to use Figma for creating a wireframe for easier UI/UX design and how to transition a local mock server to cloud-hosted endpoints for live deployment.
