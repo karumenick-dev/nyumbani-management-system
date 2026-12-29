@@ -170,7 +170,7 @@ function setupEventListeners() {
                         if (newStatus !== null) {
                             const trimmedStatus = newStatus.trim().toUpperCase();
                             if (trimmedStatus === 'FIXED' || trimmedStatus === 'IN PROGRESS') {
-                                await updateDefect(recordId, { status: trimmedStatus });
+                                await updateDefect(recordId, { ...defectToEdit, status: trimmedStatus });
 
                                 const updatedDefects = await getDefects();
                                 const tenants = await getTenants();
@@ -199,11 +199,7 @@ function setupEventListeners() {
                             if (formattedStatus === 'Paid' || formattedStatus === 'Overdue') {
                                 await updateTenant(recordId, { ...tenantToEdit, status: formattedStatus });
                                 
-                                const updatedTenants = await getTenants();
-                                const arrearsTenants = updatedTenants.filter(t => t.status && t.status.toLowerCase() === 'overdue');
-                                const defects = await getDefects();
-                                renderTenantTable(arrearsTenants);
-                                updateDashboardStats(updatedTenants, defects);
+                        document.querySelector('.nav-item.active').click();
                             } else {
                                 alert("Invalid status! Please enter either 'Paid' or 'Overdue'.");
                             }
@@ -229,6 +225,13 @@ function setupEventListeners() {
 
                         const newStatus = prompt("Edit Status (Paid / Overdue):", tenantToEdit.status);
                         if (newStatus === null) return;
+
+                        const unit = newUnit.trim();
+                        const status = newStatus.trim().toLowerCase();
+                        if (!newName.trim() || !unit) return alert("Name and unit are required.");
+                        if (!['paid', 'overdue'].includes(status)) return alert("Status must be Paid or Overdue.");
+                        if (tenants.some(t => t.id !== tenantToEdit.id && String(t.unit).trim().toLowerCase() === unit.toLowerCase()))
+                            return alert(`Unit ${unit} is already occupied.`);
 
                         const updatedData = {
                             ...tenantToEdit,
