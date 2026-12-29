@@ -1,0 +1,24 @@
+{
+  "name": "nyumbani-management-system",
+  "version": "1.0.0",
+  "description": "A modular web application with RESTful API integration, persistent JSON Server data storage, dynamic UI feedback, and tested JavaScript logic.",
+  "main": "main.js",
+  "scripts": {
+    "test": "node --test"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/karumenick-dev/nyumbani-management-system.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/karumenick-dev/nyumbani-management-system/issues"
+  },
+  "homepage": "https://github.com/karumenick-dev/nyumbani-management-system#readme",
+  "devDependencies": {
+    "jest": "^30.5.2"
+  }
+}
