@@ -60,8 +60,8 @@ function setupEventListeners() {
             if (!name) return;
             const phone = prompt("Enter Phone Number:");
             const rentDueDate = prompt("Enter Rent Due Date (e.g., Nov 30, 2026):") || "Pending";
-            const status = prompt("Enter Status (Paid / Overdue):") || "Paid";
-
+            const answer = (prompt("Enter Status (Paid / Overdue):") || "").trim().toLowerCase();
+            const status = answer === "paid" ? "Paid" : "Overdue";
             const newTenant = {
                 unit: unit.trim(),
                 name,
