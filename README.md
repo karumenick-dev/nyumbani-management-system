@@ -11,6 +11,8 @@ https://karumenick-dev.github.io/nyumbani-management-system/
 
 * Input Validation & State Feedback: Checks on unit numbers, names and statuses, with error messages when a request fails.
 
+* Statements: Download the tenant roster and defect history as PDF, and rent payments and arrears as PDF, Excel or CSV.
+
 * Modular JavaScript Architecture: Clean separation of DOM manipulation, network requests, and application logic using ES6 modules.
 
 * Automated Testing: Tests that run the app in a simulated browser with a fake backend, with at least 50% line coverage.
