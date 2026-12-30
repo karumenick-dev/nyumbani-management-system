@@ -1,4 +1,5 @@
-import { renderTenantTable, renderDefectsTable, updateDashboardStats } from './ui.js';
+import { renderTenantTable, renderDefectsTable, updateDashboardStats, RENT_PER_UNIT, normalizeUnit } from './ui.js';
+import { today, rosterReport, arrearsReport, defectsReport, downloadPdf, downloadExcel, downloadCsv } from './reports.js';
 import { getTenants, addTenant, removeTenant, updateTenant, getDefects, removeDefect, updateDefect, addDefect } from './api.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -6,7 +7,43 @@ document.addEventListener('DOMContentLoaded', async () => {
     await loadAppData();
     setupEventListeners();
     setupSidebarNavigation();
+    setupDownloads();
 });
+
+// Asks for the details of a rent payment. Returns null if it is cancelled or not a full payment.
+function askPayment() {
+    const entered = prompt("Amount received (KSh):", RENT_PER_UNIT);
+    if (entered === null) return null;
+    const amount = Number(entered.replace(/,/g, ''));
+    if (!(amount >= RENT_PER_UNIT)) {
+        alert(`Enter at least KSh ${RENT_PER_UNIT}. Part payments are not supported yet.`);
+        return null;
+    }
+    const method = prompt("Payment method (M-Pesa / Bank / Cash):", "M-Pesa");
+    if (method === null) return null;
+    const reference = prompt("Reference or receipt number (optional):") || "";
+    return { date: today(), amount, method: method.trim(), reference: reference.trim() };
+}
+
+function setupDownloads() {
+    const formats = { 'download-pdf': downloadPdf, 'download-excel': downloadExcel, 'download-csv': downloadCsv };
+    Object.entries(formats).forEach(([id, download]) => {
+        document.getElementById(id).addEventListener('click', async () => {
+            const view = document.querySelector('.nav-item.active').innerText.trim();
+            try {
+                const tenants = await getTenants();
+                let report;
+                if (view.includes('Residential Defects')) report = defectsReport(await getDefects(), tenants);
+                else if (view.includes('Rent & Arrears')) report = arrearsReport(tenants);
+                else report = rosterReport(tenants);
+                await download(report);
+            } catch (error) {
+                console.error("Failed to create the statement:", error);
+                alert("Failed to create the statement. Check your connection and try again.");
+            }
+        });
+    });
+}
 
 async function loadAppData() {
     try {
@@ -26,7 +63,7 @@ async function loadAppData() {
             tableBody.innerHTML = `
                 <tr>
                     <td colspan="6" style="text-align: center; color: var(--danger-color); padding: 2rem;">
-                        Failed to connect to JSON Server backend. Please ensure json-server is running on port 8080.
+                        Failed to connect to the server. Check your connection and refresh the page.
                     </td>
                 </tr>
             `;
@@ -61,13 +98,15 @@ function setupEventListeners() {
             const phone = prompt("Enter Phone Number:");
             const rentDueDate = prompt("Enter Rent Due Date (e.g., Nov 30, 2026):") || "Pending";
             const answer = (prompt("Enter Status (Paid / Overdue):") || "").trim().toLowerCase();
-            const status = answer === "paid" ? "Paid" : "Overdue";
+            const payment = answer === "paid" ? askPayment() : null;
+            const status = payment ? "Paid" : "Overdue";
             const newTenant = {
                 unit: unit.trim(),
                 name,
                 phone: phone || "N/A",
                 rentDueDate,
-                status
+                status,
+                payments: payment ? [payment] : []
             };
 
             try {
@@ -93,7 +132,8 @@ function setupEventListeners() {
             const newDefect = {
                 unit: unit.trim(),
                 description: description.trim(),
-                status: "Pending"
+                status: "Pending",
+                reportedDate: today()
             };
 
             try {
@@ -137,7 +177,7 @@ function setupEventListeners() {
                         const tenantToDelete = tenants.find(t => t.id.toString() === recordId.toString());
                         const tenantName = tenantToDelete ? tenantToDelete.name : `tenant record ID ${recordId}`;
 
-                        if (confirm(`Are you sure you want to delete ${tenantName}?`)) {
+                        if (confirm(`Are you sure you want to delete ${tenantName}? Their payment history will be deleted too, so download the Rent & Arrears statement first.`)) {
                             await removeTenant(recordId);
                             const updatedTenants = await getTenants();
                             const updatedDefects = await getDefects();
@@ -164,13 +204,19 @@ function setupEventListeners() {
 
                         const newStatus = prompt(
                             `Update Defect Status for Unit ${defectToEdit.unit}:\nEnter status (FIXED / IN PROGRESS):`,
-                            defectToEdit.status || 'IN PROGRESS'
+                            'IN PROGRESS'
                         );
 
                         if (newStatus !== null) {
                             const trimmedStatus = newStatus.trim().toUpperCase();
                             if (trimmedStatus === 'FIXED' || trimmedStatus === 'IN PROGRESS') {
-                                await updateDefect(recordId, { ...defectToEdit, status: trimmedStatus });
+                                const changes = { ...defectToEdit, status: trimmedStatus };
+                                if (trimmedStatus === 'FIXED') {
+                                    const tenant = (await getTenants()).find(t => normalizeUnit(t.unit) === normalizeUnit(defectToEdit.unit));
+                                    changes.fixedDate = today();
+                                    changes.tenantName = tenant ? tenant.name : 'Unassigned';
+                                }
+                                await updateDefect(recordId, changes);
 
                                 const updatedDefects = await getDefects();
                                 const tenants = await getTenants();
@@ -197,9 +243,15 @@ function setupEventListeners() {
                             const formattedStatus = trimmedStatus.charAt(0).toUpperCase() + trimmedStatus.slice(1).toLowerCase();
                             
                             if (formattedStatus === 'Paid' || formattedStatus === 'Overdue') {
-                                await updateTenant(recordId, { ...tenantToEdit, status: formattedStatus });
+                                const changes = { ...tenantToEdit, status: formattedStatus };
+                                if (formattedStatus === 'Paid' && tenantToEdit.status !== 'Paid') {
+                                    const payment = askPayment();
+                                    if (!payment) return;
+                                    changes.payments = [...(tenantToEdit.payments || []), payment];
+                                }
+                                await updateTenant(recordId, changes);
                                 
-                        document.querySelector('.nav-item.active').click();
+                                document.querySelector('.nav-item.active').click();
                             } else {
                                 alert("Invalid status! Please enter either 'Paid' or 'Overdue'.");
                             }
@@ -239,8 +291,14 @@ function setupEventListeners() {
                             phone: newPhone.trim(),
                             unit: newUnit.trim(),
                             rentDueDate: newRentDueDate.trim(),
-                            status: newStatus.trim()
+                            status: status === 'paid' ? 'Paid' : 'Overdue'
                         };
+
+                        if (updatedData.status === 'Paid' && tenantToEdit.status !== 'Paid') {
+                            const payment = askPayment();
+                            if (!payment) return;
+                            updatedData.payments = [...(tenantToEdit.payments || []), payment];
+                        }
 
                         await updateTenant(recordId, updatedData);
                         const updatedTenants = await getTenants();
@@ -271,6 +329,11 @@ function setupSidebarNavigation() {
             item.classList.add('active');
 
             const sectionName = item.innerText.trim();
+
+            // Excel and CSV are only offered for the accounts
+            const isAccounts = sectionName.includes('Rent & Arrears');
+            document.getElementById('download-excel').hidden = !isAccounts;
+            document.getElementById('download-csv').hidden = !isAccounts;
 
             if (pageTitle) {
                 pageTitle.textContent = sectionName;
