@@ -1,0 +1,143 @@
+// Downloadable statements. Each report is built as plain data first, then written to PDF, Excel or CSV.
+import { RENT_PER_UNIT, normalizeUnit } from './ui.js';
+
+export const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, local time
+
+const isOverdue = t => (t.status || '').toLowerCase() !== 'paid';
+const isFixed = d => (d.status || '').toLowerCase() === 'fixed';
+const byUnit = (a, b) => (parseInt(a.unit, 10) || 0) - (parseInt(b.unit, 10) || 0);
+const money = n => `KSh ${Number(n).toLocaleString('en-KE')}`;
+
+export function rosterReport(tenants) {
+    return {
+        name: 'tenant-roster',
+        title: 'Tenant Roster',
+        summary: [`Occupied units: ${tenants.length}`],
+        sections: [{
+            title: 'Tenants',
+            head: ['Unit', 'Tenant', 'Phone', 'Rent due date', 'Status'],
+            rows: [...tenants].sort(byUnit).map(t => [t.unit, t.name, t.phone, t.rentDueDate, t.status]),
+        }],
+    };
+}
+
+export function arrearsReport(tenants) {
+    const overdue = tenants.filter(isOverdue).sort(byUnit);
+    const payments = tenants
+        .flatMap(t => (t.payments || []).map(p => ({ ...p, unit: t.unit, tenant: t.name })))
+        .sort((a, b) => a.date.localeCompare(b.date) || byUnit(a, b));
+    const received = payments.reduce((sum, p) => sum + p.amount, 0);
+    return {
+        name: 'rent-and-arrears',
+        title: 'Rent & Arrears Statement',
+        summary: [`Payments recorded: ${money(received)}`, `Outstanding arrears: ${money(overdue.length * RENT_PER_UNIT)}`],
+        sections: [
+            {
+                title: 'Payments received',
+                head: ['Date', 'Unit', 'Tenant', 'Amount (KSh)', 'Method', 'Reference'],
+                rows: payments.map(p => [p.date, p.unit, p.tenant, p.amount, p.method, p.reference]),
+            },
+            {
+                title: 'Arrears',
+                head: ['Unit', 'Tenant', 'Phone', 'Rent due date', 'Amount owed (KSh)'],
+                rows: overdue.map(t => [t.unit, t.name, t.phone, t.rentDueDate, RENT_PER_UNIT]),
+            },
+        ],
+    };
+}
+
+export function defectsReport(defects, tenants) {
+    const nameFor = d => d.tenantName
+        || tenants.find(t => normalizeUnit(t.unit) === normalizeUnit(d.unit))?.name
+        || 'Unassigned';
+    const row = d => [d.unit, nameFor(d), d.description, d.reportedDate || '-'];
+    const current = defects.filter(d => !isFixed(d)).sort(byUnit);
+    const fixed = defects.filter(isFixed).sort(byUnit);
+    return {
+        name: 'residential-defects',
+        title: 'Residential Defects Statement',
+        summary: [`Current defects: ${current.length}`, `Fixed defects: ${fixed.length}`],
+        sections: [
+            { title: 'Current defects', head: ['Unit', 'Tenant', 'Defect', 'Reported', 'Status'], rows: current.map(d => [...row(d), d.status]) },
+            { title: 'Fixed (history)', head: ['Unit', 'Tenant', 'Defect', 'Reported', 'Fixed on'], rows: fixed.map(d => [...row(d), d.fixedDate || '-']) },
+        ],
+    };
+}
+
+// One table for the accounts: every payment, then every amount still owed.
+export function arrearsCsv(report) {
+    const [payments, arrears] = report.sections;
+    const rows = [
+        ['Record', 'Date / due date', 'Unit', 'Tenant', 'Amount (KSh)', 'Method', 'Reference'],
+        ...payments.rows.map(r => ['Payment', ...r]),
+        ...arrears.rows.map(([unit, tenant, , due, amount]) => ['Arrears', due, unit, tenant, amount, '', '']),
+    ];
+    const cell = value => {
+        let text = String(value ?? '');
+        if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`; // stop spreadsheets running it as a formula
+        return `"${text.replace(/"/g, '""')}"`;
+    };
+    return rows.map(r => r.map(cell).join(',')).join('\r\n');
+}
+
+function save(data, filename, type) {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([data], { type }));
+    link.download = filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+const fileName = (report, extension) => `${report.name}-${today()}.${extension}`;
+
+export function downloadCsv(report) {
+    // The leading mark tells Excel the file is UTF-8
+    save('\uFEFF' + arrearsCsv(report), fileName(report, 'csv'), 'text/csv;charset=utf-8');
+}
+
+export function downloadPdf(report) {
+    const doc = new window.jspdf.jsPDF({ orientation: 'landscape' });
+    doc.setFontSize(18);
+    doc.text(`Nyumbani: ${report.title}`, 14, 16);
+    doc.setFontSize(10);
+    doc.text([`Date: ${today()}`, ...report.summary], 14, 24);
+    let y = 24 + (report.summary.length + 1) * 5;
+
+    report.sections.forEach(section => {
+        if (y > 175) { doc.addPage(); y = 16; }
+        doc.setFontSize(12);
+        doc.text(section.title, 14, y + 2);
+        doc.autoTable({
+            startY: y + 5,
+            head: [section.head],
+            body: section.rows.length ? section.rows : [[{ content: 'None recorded', colSpan: section.head.length }]],
+            headStyles: { fillColor: '#b90000' },
+        });
+        y = doc.lastAutoTable.finalY + 8;
+    });
+    doc.save(fileName(report, 'pdf'));
+}
+
+export async function downloadExcel(report) {
+    const book = new window.ExcelJS.Workbook();
+    report.sections.forEach(section => {
+        const sheet = book.addWorksheet(section.title);
+        sheet.addRow(section.head).font = { bold: true };
+        section.rows.forEach(r => sheet.addRow(r));
+        sheet.columns.forEach((column, i) => {
+            column.width = 20;
+            if (section.head[i].includes('(KSh)')) column.numFmt = '#,##0.00';
+        });
+        const amount = section.head.findIndex(h => h.includes('(KSh)'));
+        if (section.rows.length && amount >= 0) {
+            const letter = sheet.getColumn(amount + 1).letter;
+            const total = section.rows.reduce((sum, r) => sum + r[amount], 0);
+            const row = sheet.addRow([]);
+            row.getCell(1).value = 'Total';
+            row.getCell(amount + 1).value = { formula: `SUM(${letter}2:${letter}${section.rows.length + 1})`, result: total };
+            row.font = { bold: true };
+        }
+    });
+    const data = await book.xlsx.writeBuffer();
+    save(data, fileName(report, 'xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
