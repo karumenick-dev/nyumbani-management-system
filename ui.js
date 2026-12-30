@@ -1,3 +1,5 @@
+export const RENT_PER_UNIT = 25000;
+
 export function renderTenantTable(tenants) {
     tenants.sort((a, b) => parseInt(a.unit, 10) - parseInt(b.unit, 10));
     const addTenantBtn = document.getElementById('add-tenant-btn');
@@ -31,7 +33,7 @@ export function renderTenantTable(tenants) {
         tableBody.innerHTML = `
             <tr>
                 <td colspan="6" style="text-align: center; padding: 2rem; color: var(--text-muted);">
-                    No tenant records found. Click "+ Add Tenant" to create one.
+                    No tenants to show.
                 </td>
             </tr>
         `;
@@ -67,6 +69,12 @@ function escapeHTML(str) {
         .replace(/'/g, '&#039;');
 }
 
+// Normalizes unit strings like "Unit 01", "01", "1" -> "1"
+export const normalizeUnit = (u) => {
+    if (!u) return '';
+    return u.toString().replace(/unit/gi, '').trim().replace(/^0+/, '');
+};
+
 export function renderDefectsTable(defects, tenants = []) {
     const tableContainer = document.querySelector('.tenant-table');
     if (tableContainer) {
@@ -90,16 +98,13 @@ export function renderDefectsTable(defects, tenants = []) {
 
     tableBody.innerHTML = '';
 
-    if (!defects || defects.length === 0) {
+    // Fixed defects stay in the records (and the downloaded statement) but leave this list
+    defects = (defects || []).filter(d => (d.status || '').toLowerCase() !== 'fixed');
+
+    if (defects.length === 0) {
         tableBody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 2rem; color: var(--text-muted);">No active defects found.</td></tr>`;
         return;
     }
-
-    // Normalizes unit strings like "Unit 01", "01", "1" -> "1"
-    const normalizeUnit = (u) => {
-        if (!u) return '';
-        return u.toString().replace(/unit/gi, '').trim().replace(/^0+/, '');
-    };
 
     defects.forEach(defect => {
         const rawStatus = defect.status ? defect.status.toString().trim() : 'Pending';
@@ -147,7 +152,6 @@ export function updateDashboardStats(tenants, defects = []) {
         totalUnitsElement.textContent = `${occupiedCount}/16`;
     }
 
-    const RENT_PER_UNIT = 25000;
 
     const paidTenants = safeTenants.filter(t => t.status && t.status.toLowerCase() === 'paid');
     const rentCollected = paidTenants.length * RENT_PER_UNIT;
@@ -176,4 +180,3 @@ export function updateDashboardStats(tenants, defects = []) {
         activeDefectsElement.textContent = `${defectCount} ${defectCount === 1 ? 'Issue' : 'Issues'}`;
     }
 }
-
