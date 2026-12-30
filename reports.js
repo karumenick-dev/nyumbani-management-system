@@ -1,5 +1,5 @@
 // Downloadable statements. Each report is built as plain data first, then written to PDF, Excel or CSV.
-import { RENT_PER_UNIT, normalizeUnit } from './ui.js';
+import { rentOf, normalizeUnit } from './ui.js';
 
 export const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, local time
 
@@ -15,8 +15,8 @@ export function rosterReport(tenants) {
         summary: [`Occupied units: ${tenants.length}`],
         sections: [{
             title: 'Tenants',
-            head: ['Unit', 'Tenant', 'Phone', 'Rent due date', 'Status'],
-            rows: [...tenants].sort(byUnit).map(t => [t.unit, t.name, t.phone, t.rentDueDate, t.status]),
+            head: ['Unit', 'Tenant', 'Phone', 'Email', 'Monthly rent (KSh)', 'Rent due date', 'Status'],
+            rows: [...tenants].sort(byUnit).map(t => [t.unit, t.name, [t.phone, t.secondPhone].filter(Boolean).join(' / '), t.email || '-', rentOf(t), t.rentDueDate, t.status]),
         }],
     };
 }
@@ -30,7 +30,7 @@ export function arrearsReport(tenants) {
     return {
         name: 'rent-and-arrears',
         title: 'Rent & Arrears Statement',
-        summary: [`Payments recorded: ${money(received)}`, `Outstanding arrears: ${money(overdue.length * RENT_PER_UNIT)}`],
+        summary: [`Payments recorded: ${money(received)}`, `Outstanding arrears: ${money(overdue.reduce((sum, t) => sum + rentOf(t), 0))}`],
         sections: [
             {
                 title: 'Payments received',
@@ -40,7 +40,7 @@ export function arrearsReport(tenants) {
             {
                 title: 'Arrears',
                 head: ['Unit', 'Tenant', 'Phone', 'Rent due date', 'Amount owed (KSh)'],
-                rows: overdue.map(t => [t.unit, t.name, t.phone, t.rentDueDate, RENT_PER_UNIT]),
+                rows: overdue.map(t => [t.unit, t.name, t.phone, t.rentDueDate, rentOf(t)]),
             },
         ],
     };
