@@ -1,80 +1,49 @@
-const BASE_URL = 'https://6ade2a514e88f1bba4a4fd89.mockapi.io/api/v1';
+// All reading and writing of data goes through Supabase.
+let client;
 
-async function request(endpoint, options = {}) {
-    try {
-        const response = await fetch(`${BASE_URL}${endpoint}`, options);
-        
-        if (!response.ok) {
-            throw new Error(`HTTP error! Status: ${response.status}`);
-        }
+function db() {
+    if (!client) client = window.supabase.createClient(window.CONFIG.SUPABASE_URL, window.CONFIG.SUPABASE_KEY);
+    return client;
+}
 
-        if (response.status === 204) {
-            return null;
-        }
-
-        return await response.json();
-    } catch (error) {
-        console.error(`API Request Error [${endpoint}]:`, error);
+async function run(query) {
+    const { data, error } = await query;
+    if (error) {
+        console.error('Database error:', error);
         throw error;
     }
+    return data;
 }
 
-export async function getTenants() {
-    return await request('/tenants');
+// The database sets these itself, so they are never sent back in an update
+const changesOnly = ({ id, user_id, ...fields }) => fields;
+
+export async function getSession() {
+    const { data } = await db().auth.getSession();
+    return data.session;
 }
 
-export async function addTenant(tenantData) {
-    return await request('/tenants', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(tenantData),
-    });
+export async function signIn(email, password) {
+    const { error } = await db().auth.signInWithPassword({ email, password });
+    if (error) throw error;
 }
 
-export async function updateTenant(id, updateData) {
-    return await request(`/tenants/${id}`, {
-        method: 'PUT',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(updateData),
-    });
+export async function signOut() {
+    await db().auth.signOut();
 }
 
-export async function updateDefect(id, updateData) {
-    return await request(`/defects/${id}`, {
-        method: 'PUT',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(updateData),
-    });
-}
+const list = table => run(db().from(table).select('*').order('id'));
+const add = (table, row) => run(db().from(table).insert(row));
+// .single() makes an update that changes nothing count as a failure
+const update = (table, id, row) => run(db().from(table).update(changesOnly(row)).eq('id', id).select().single());
+const remove = (table, id) => run(db().from(table).delete().eq('id', id));
 
-export async function removeTenant(id) {
-    return await request(`/tenants/${id}`, {
-        method: 'DELETE',
-    });
-}
+export const getTenants = () => list('tenants');
+export const addTenant = tenant => add('tenants', tenant);
+export const updateTenant = (id, tenant) => update('tenants', id, tenant);
+export const removeTenant = id => remove('tenants', id);
 
-export async function getDefects() {
-    return await request('/defects');
-}
-
-export async function addDefect(defectData) {
-    return await request('/defects', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(defectData),
-    });
-}
-
-export async function removeDefect(id) {
-    return await request(`/defects/${id}`, {
-        method: 'DELETE',
-    });
-}
+export const getDefects = () => list('defects');
+export const addDefect = defect => add('defects', defect);
+export const updateDefect = (id, defect) => update('defects', id, defect);
+export const removeDefect = id => remove('defects', id);
