@@ -1,14 +1,64 @@
 import { renderTenantTable, renderDefectsTable, updateDashboardStats, RENT_PER_UNIT, normalizeUnit } from './ui.js';
 import { today, rosterReport, arrearsReport, defectsReport, downloadPdf, downloadExcel, downloadCsv } from './reports.js';
-import { getTenants, addTenant, removeTenant, updateTenant, getDefects, removeDefect, updateDefect, addDefect } from './api.js';
+import { getTenants, addTenant, removeTenant, updateTenant, getDefects, removeDefect, updateDefect, addDefect, getSession, signIn, signOut } from './api.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
     console.log("Nyumbani Management System initialized.");
-    await loadAppData();
     setupEventListeners();
     setupSidebarNavigation();
     setupDownloads();
+    setupLogin();
+
+    try {
+        if (await getSession()) await showApp();
+        else showLogin();
+    } catch (error) {
+        console.error("Failed to start:", error);
+        showLogin("Could not reach the database. Check the settings in config.js and your connection.");
+    }
 });
+
+function showLogin(message = '') {
+    document.getElementById('tenant-table-body').innerHTML = '';
+    document.querySelector('.app-container').hidden = true;
+    document.getElementById('login-screen').hidden = false;
+    document.getElementById('login-error').textContent = message;
+}
+
+async function showApp() {
+    document.getElementById('login-screen').hidden = true;
+    document.querySelector('.app-container').hidden = false;
+
+    // Always start on the Tenant Roster
+    const navItems = document.querySelectorAll('.nav-item');
+    navItems.forEach((item, i) => item.classList.toggle('active', i === 0));
+    document.querySelector('.page-title').textContent = 'Tenant Roster';
+    document.getElementById('download-excel').hidden = true;
+    document.getElementById('download-csv').hidden = true;
+
+    await loadAppData();
+}
+
+function setupLogin() {
+    const form = document.getElementById('login-form');
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const errorBox = document.getElementById('login-error');
+        errorBox.textContent = '';
+        try {
+            await signIn(document.getElementById('login-email').value.trim(), document.getElementById('login-password').value);
+            form.reset();
+            await showApp();
+        } catch (error) {
+            errorBox.textContent = error.message || "Sign in failed.";
+        }
+    });
+
+    document.getElementById('sign-out-btn').addEventListener('click', async () => {
+        await signOut();
+        showLogin();
+    });
+}
 
 // Asks for the details of a rent payment. Returns null if it is cancelled or not a full payment.
 function askPayment() {
