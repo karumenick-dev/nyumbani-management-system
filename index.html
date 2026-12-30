@@ -93,6 +93,43 @@
                 </table>
             </section>
 
+            <!----- Add / Edit Tenant Form ----->
+            <section id="tenant-form-view" hidden>
+                <div class="form-header">
+                    <div>
+                        <h1 id="form-title">Add Tenant</h1>
+                        <p>Record the tenant's contact, unit and rent details.</p>
+                    </div>
+                    <button type="button" id="form-back" class="btn-secondary">Back</button>
+                </div>
+                <form id="tenant-form" class="form-card">
+                    <h2>Tenant Form</h2>
+                    <p>Fields marked * are required.</p>
+                    <div class="form-grid">
+                        <label class="field"><span>First Name *</span><input type="text" name="firstName" required></label>
+                        <label class="field"><span>Last Name *</span><input type="text" name="lastName" required></label>
+                        <label class="field"><span>Phone Number *</span><input type="tel" name="phone" required></label>
+                        <label class="field"><span>Secondary Phone</span><input type="tel" name="secondPhone" ></label>
+                        <label class="field"><span>Email</span><input type="email" name="email" ></label>
+                        <label class="field"><span>Unit Number *</span><input type="text" name="unit" required></label>
+                        <label class="field"><span>Monthly Rent (KSh) *</span><input type="number" name="monthlyRent" required min="1" step="any"></label>
+                        <label class="field"><span>Rent Due Date</span><input type="date" name="rentDueDate" ></label>
+                        <label class="field"><span>Rent Status *</span><select name="status"><option>Overdue</option><option>Paid</option></select></label>
+                    </div>
+                    <fieldset id="payment-fields" class="form-grid" hidden disabled>
+                        <legend>Payment received</legend>
+                        <label class="field"><span>Amount (KSh) *</span><input type="number" name="amount" required min="1" step="any"></label>
+                        <label class="field"><span>Method</span><select name="method"><option>M-Pesa</option><option>Bank</option><option>Cash</option></select></label>
+                        <label class="field"><span>Reference / Receipt No.</span><input type="text" name="reference" ></label>
+                    </fieldset>
+                    <p id="form-error" class="login-error" role="alert"></p>
+                    <div class="form-actions">
+                        <button type="button" id="form-cancel" class="btn-secondary">Cancel</button>
+                        <button type="submit" id="form-save" class="btn-primary">Save Tenant</button>
+                    </div>
+                </form>
+            </section>
+
         </main>
     </div>
 
