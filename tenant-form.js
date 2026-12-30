@@ -47,6 +47,8 @@ export function openTenantForm(tenant = null) {
         status: tenant?.status || 'Overdue',
     };
     Object.entries(values).forEach(([name, value]) => { field(name).value = value; });
+    // a tenant already saved with one name shouldn't be blocked from editing
+    field('lastName').required = !tenant || others.length > 0;
     showPaymentFields();
 
     document.querySelector('.main-workspace').classList.add('form-open');
@@ -66,7 +68,7 @@ async function save() {
     const monthlyRent = Number(value('monthlyRent'));
     const status = value('status');
 
-    if (!value('firstName') || !value('lastName') || !value('phone') || !unit) throw new Error('Fill in all the fields marked *.');
+    if (!value('firstName') || (field('lastName').required && !value('lastName')) || !value('phone') || !unit) throw new Error('Fill in all the fields marked *.');
     if (!(monthlyRent > 0)) throw new Error('Monthly rent must be more than zero.');
 
     const tenants = await getTenants();
