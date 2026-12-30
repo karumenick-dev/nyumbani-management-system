@@ -1,5 +1,5 @@
 // Tests load the real index.html, main.js, ui.js and api.js in a simulated browser.
-// The network is faked, so the live MockAPI data is never touched.
+// Supabase is faked, so no real data is touched.
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { JSDOM } from 'jsdom';
 
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 
-let db, requests, answers, alerts;
+let db, requests, answers, alerts, signedIn, offline;
 
 // main.js registers one start-up handler when imported; capture it so each test can run it on a fresh page
 let start;
@@ -26,29 +26,59 @@ beforeEach(() => {
     requests = [];
     answers = [];
     alerts = [];
+    signedIn = true;
+    offline = false;
 });
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 20));
 
-async function fakeFetch(url, options = {}) {
-    const [resource, id] = new URL(url).pathname.split('/').slice(3);
-    const method = options.method || 'GET';
-    const body = options.body && JSON.parse(options.body);
-    if (method !== 'GET') requests.push({ method, resource, id, body });
-    if (method === 'POST') db[resource].push({ ...body, id: '99' });
-    if (method === 'PUT') db[resource] = db[resource].map(r => (r.id === id ? { ...body, id } : r));
-    if (method === 'DELETE') db[resource] = db[resource].filter(r => r.id !== id);
-    return { ok: true, status: 200, json: async () => structuredClone(db[resource]) };
+// A stand-in for the Supabase client
+function query(table) {
+    let action = 'select', body, id;
+    const builder = {
+        select: () => builder,
+        order: () => builder,
+        single: () => builder,
+        insert: row => { action = 'insert'; body = row; return builder; },
+        update: row => { action = 'update'; body = row; return builder; },
+        delete: () => { action = 'delete'; return builder; },
+        eq: (column, value) => { id = String(value); return builder; },
+        then(resolve) {
+            if (offline) return resolve({ data: null, error: new Error('offline') });
+            if (action !== 'select') requests.push({ action, table, id, body });
+            if (action === 'insert') db[table].push({ ...body, id: '99' });
+            if (action === 'update') db[table] = db[table].map(r => (r.id === id ? { ...r, ...body } : r));
+            if (action === 'delete') db[table] = db[table].filter(r => r.id !== id);
+            return resolve({ data: structuredClone(db[table]), error: null });
+        },
+    };
+    return builder;
 }
 
-async function startApp(fetchImpl = fakeFetch) {
+const fakeSupabase = {
+    createClient: () => ({
+        from: query,
+        auth: {
+            getSession: async () => ({ data: { session: signedIn ? {} : null } }),
+            signInWithPassword: async ({ password }) => {
+                if (password !== 'correct') return { error: new Error('Invalid login credentials') };
+                signedIn = true;
+                return { error: null };
+            },
+            signOut: async () => { signedIn = false; },
+        },
+    }),
+};
+
+async function startApp() {
     const { window } = new JSDOM(html);
     // jsdom has no innerText, so map it to textContent
     Object.defineProperty(window.HTMLElement.prototype, 'innerText', { get() { return this.textContent; } });
+    window.supabase = fakeSupabase;
+    window.CONFIG = {};
     Object.assign(globalThis, {
         window,
         document: window.document,
-        fetch: fetchImpl,
         prompt: () => (answers.length ? answers.shift() : null),
         alert: message => alerts.push(message),
         confirm: () => true,
@@ -56,6 +86,7 @@ async function startApp(fetchImpl = fakeFetch) {
     console.log = () => {};
     console.error = () => {};
     await start();
+    await settle();
 }
 
 const $ = selector => document.querySelector(selector);
@@ -73,7 +104,8 @@ test('shows tenants and dashboard totals', async () => {
 });
 
 test('shows an error message when the backend is unreachable', async () => {
-    await startApp(async () => { throw new Error('offline'); });
+    offline = true;
+    await startApp();
     assert.match(text('#tenant-table-body'), /Failed to connect/);
 });
 
@@ -81,7 +113,7 @@ test('cancelling the status prompt saves a new tenant as Overdue', async () => {
     await startApp();
     answers = ['03', 'Carol', '0700000003', 'Dec 5, 2026', null];
     await click($('#add-tenant-btn'));
-    assert.equal(requests[0].method, 'POST');
+    assert.equal(requests[0].action, 'insert');
     assert.equal(requests[0].body.status, 'Overdue');
 });
 
@@ -200,4 +232,27 @@ test('Excel and CSV buttons appear only under Rent & Arrears', async () => {
     assert.equal($('#download-csv').hidden, false);
     await openView(2);
     assert.equal($('#download-excel').hidden, true);
+});
+test('a visitor who is not signed in sees only the login form', async () => {
+    signedIn = false;
+    await startApp();
+    assert.equal($('.app-container').hidden, true);
+    assert.equal($('#login-screen').hidden, false);
+    assert.doesNotMatch(document.body.textContent, /Asha/);
+});
+
+test('signing in shows the data and signing out clears it', async () => {
+    signedIn = false;
+    await startApp();
+    $('#login-email').value = 'owner@example.com';
+    $('#login-password').value = 'wrong';
+    await click($('#login-form button'));
+    assert.match(text('#login-error'), /Invalid login/);
+    $('#login-email').value = 'owner@example.com';
+    $('#login-password').value = 'correct';
+    await click($('#login-form button'));
+    assert.match(text('#tenant-table-body'), /Asha/);
+    await click($('#sign-out-btn'));
+    assert.equal($('.app-container').hidden, true);
+    assert.equal(text('#tenant-table-body'), '');
 });
