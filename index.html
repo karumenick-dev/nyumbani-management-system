@@ -34,15 +34,19 @@
             <!-- Top Header Bar -->
             <header class="top-header">
                 <h1 class="page-title">Tenant Roster</h1>
-                <div class="header-actions"></div>
-                <button id="add-tenant-btn" class="btn-primary">+ Add Tenant</button>
-                <button id="add-defect-btn" class="btn-primary">+ Add Defect</button>
+                <div class="header-actions">
+                    <button id="download-pdf" class="btn-secondary">Download PDF</button>
+                    <button id="download-excel" class="btn-secondary" hidden>Excel</button>
+                    <button id="download-csv" class="btn-secondary" hidden>CSV</button>
+                    <button id="add-tenant-btn" class="btn-primary">+ Add Tenant</button>
+                    <button id="add-defect-btn" class="btn-primary" style="display: none;">+ Add Defect</button>
+                </div>
             </header>
 
             <!----- Top Metric Cards Row ----->
             <section class="metrics-grid">
                 <div class="metric-card">
-                    <span class="card-title">Total Units</span>
+                    <span class="card-title">Occupied Units</span>
                     <h3 class="card-value" id="total-units-count">--/16</h3>
                 </div>
                 <div class="metric-card">
@@ -73,31 +77,7 @@
                         </tr>
                     </thead>
                     <tbody id="tenant-table-body">
-                        <!----- Dynamic rows will be populated here via JavaScript from JSON Server ----->
-                        <tr>
-                            <td>01</td>
-                            <td>Faith Karani</td>
-                            <td>0712345678</td>
-                            <td>Nov 30, 2026</td>
-                            <td><span class="status-badge paid">Paid</span></td>
-                            <td>Faulty Tap</td>
-                        </tr>
-                        <tr>
-                            <td>02</td>
-                            <td>Josefu Hajila</td>
-                            <td>075678910</td>
-                            <td>October 31, 2026</td>
-                            <td><span class="status-badge paid">Paid</span></td>
-                            <td>Fix Hot Shower</td>
-                        </tr>
-                        <tr>
-                            <td>03</td>
-                            <td>Irene Mkamburi</td>
-                            <td>011234567</td>
-                            <td>October 15, 2026</td>
-                            <td><span class="status-badge overdue">Overdue</span></td>
-                            <td>-</td>
-                        </tr>
+                        <tr><td colspan="6">Loading...</td></tr>
                     </tbody>
                 </table>
             </section>
@@ -106,6 +86,9 @@
     </div>
 
     <!----- Link to main entry point script ----->
+    <script src="https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.9/dist/jspdf.plugin.autotable.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
     <script type="module" src="main.js"></script>
 </body>
 </html>
