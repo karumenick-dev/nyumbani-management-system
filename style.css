@@ -364,7 +364,7 @@ body {
 .login-card input { padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 16px; }
 .login-error { color: #dc2626; text-align: center; }
 /* Tenant form */
-.main-workspace.form-open > :not(#tenant-form-view) { display: none; }
+.main-workspace.form-open > :not(.form-view) { display: none; }
 .form-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 20px; }
 .form-header h1 { font-size: 28px; }
 .form-header p, .form-card > p { color: #64748b; }
@@ -387,3 +387,11 @@ fieldset.form-grid legend { font-weight: 700; padding: 22px 0 16px; }
     .form-card { padding: 18px; }
     .form-grid { grid-template-columns: 1fr; }
 }
+/* Defect form extras */
+.field.full-width { grid-column: 1 / -1; }
+.field textarea {
+    width: 100%; padding: 16px; font: inherit; font-size: 16px; resize: vertical;
+    color: #0f172a; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px;
+}
+.field textarea:focus { border-color: #2563eb; outline: 2px solid #bfdbfe; }
+.field input[readonly] { background: #f1f5f9; }
