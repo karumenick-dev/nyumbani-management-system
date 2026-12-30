@@ -1,4 +1,7 @@
-export const RENT_PER_UNIT = 25000;
+export const RENT_PER_UNIT = 25000; // used when a tenant has no rent of their own
+
+export const rentOf = tenant => Number(tenant.monthlyRent) || RENT_PER_UNIT;
+const totalRent = tenants => tenants.reduce((sum, t) => sum + rentOf(t), 0);
 
 export function renderTenantTable(tenants) {
     tenants.sort((a, b) => parseInt(a.unit, 10) - parseInt(b.unit, 10));
@@ -154,10 +157,10 @@ export function updateDashboardStats(tenants, defects = []) {
 
 
     const paidTenants = safeTenants.filter(t => t.status && t.status.toLowerCase() === 'paid');
-    const rentCollected = paidTenants.length * RENT_PER_UNIT;
+    const rentCollected = totalRent(paidTenants);
 
     const overdueTenants = safeTenants.filter(t => t.status && t.status.toLowerCase() === 'overdue');
-    const pendingArrears = overdueTenants.length * RENT_PER_UNIT;
+    const pendingArrears = totalRent(overdueTenants);
 
     const rentCollectedElement = document.getElementById('rent-collected-value');
     if (rentCollectedElement) {
