@@ -1,6 +1,7 @@
-import { renderTenantTable, renderDefectsTable, updateDashboardStats, RENT_PER_UNIT, normalizeUnit } from './ui.js';
+import { renderTenantTable, renderDefectsTable, updateDashboardStats, rentOf, normalizeUnit } from './ui.js';
 import { today, rosterReport, arrearsReport, defectsReport, downloadPdf, downloadExcel, downloadCsv } from './reports.js';
-import { getTenants, addTenant, removeTenant, updateTenant, getDefects, removeDefect, updateDefect, addDefect, getSession, signIn, signOut } from './api.js';
+import { openTenantForm, closeTenantForm, setupTenantForm } from './tenant-form.js';
+import { getTenants, removeTenant, updateTenant, getDefects, removeDefect, updateDefect, addDefect, getSession, signIn, signOut } from './api.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
     console.log("Nyumbani Management System initialized.");
@@ -8,6 +9,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     setupSidebarNavigation();
     setupDownloads();
     setupLogin();
+    setupTenantForm(loadAppData);
 
     try {
         if (await getSession()) await showApp();
@@ -19,6 +21,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 function showLogin(message = '') {
+    closeTenantForm();
     document.getElementById('tenant-table-body').innerHTML = '';
     document.querySelector('.app-container').hidden = true;
     document.getElementById('login-screen').hidden = false;
@@ -61,12 +64,12 @@ function setupLogin() {
 }
 
 // Asks for the details of a rent payment. Returns null if it is cancelled or not a full payment.
-function askPayment() {
-    const entered = prompt("Amount received (KSh):", RENT_PER_UNIT);
+function askPayment(rent) {
+    const entered = prompt("Amount received (KSh):", rent);
     if (entered === null) return null;
     const amount = Number(entered.replace(/,/g, ''));
-    if (!(amount >= RENT_PER_UNIT)) {
-        alert(`Enter at least KSh ${RENT_PER_UNIT}. Part payments are not supported yet.`);
+    if (!(amount >= rent)) {
+        alert(`Enter at least KSh ${rent}. Part payments are not supported yet.`);
         return null;
     }
     const method = prompt("Payment method (M-Pesa / Bank / Cash):", "M-Pesa");
@@ -123,53 +126,7 @@ async function loadAppData() {
 
 
 function setupEventListeners() {
-    const addTenantBtn = document.getElementById('add-tenant-btn');
-    if (addTenantBtn) {
-        addTenantBtn.addEventListener('click', async () => {
-            const unit = prompt("Enter Unit Number (e.g., 04):");
-            if (!unit) return;
-            try {
-                const currentTenants = await getTenants();
-                const unitExists = currentTenants.some(
-                    t => t.unit && t.unit.toString().trim().toLowerCase() === unit.trim().toLowerCase()
-                );
-
-                if (unitExists) {
-                    alert(`Unit ${unit} is already occupied! Please choose a different unit number.`);
-                    return;
-                }
-            } catch (error) {
-                console.error("Failed to validate unit availability:", error);
-                alert("Error checking unit availability. Please try again.");
-                return;
-            }
-            const name = prompt("Enter Tenant Full Name:");
-            if (!name) return;
-            const phone = prompt("Enter Phone Number:");
-            const rentDueDate = prompt("Enter Rent Due Date (e.g., Nov 30, 2026):") || "Pending";
-            const answer = (prompt("Enter Status (Paid / Overdue):") || "").trim().toLowerCase();
-            const payment = answer === "paid" ? askPayment() : null;
-            const status = payment ? "Paid" : "Overdue";
-            const newTenant = {
-                unit: unit.trim(),
-                name,
-                phone: phone || "N/A",
-                rentDueDate,
-                status,
-                payments: payment ? [payment] : []
-            };
-
-            try {
-                await addTenant(newTenant);
-                const tenants = await getTenants();
-                const defects = await getDefects();
-                renderTenantTable(tenants);
-                updateDashboardStats(tenants, defects);
-            } catch (error) {
-                alert("Failed to add new tenant. Check console for details.");
-            }
-        });
-    }
+    document.getElementById('add-tenant-btn').addEventListener('click', () => openTenantForm());
 
     const addDefectBtn = document.getElementById('add-defect-btn');
     if (addDefectBtn) {
@@ -295,7 +252,7 @@ function setupEventListeners() {
                             if (formattedStatus === 'Paid' || formattedStatus === 'Overdue') {
                                 const changes = { ...tenantToEdit, status: formattedStatus };
                                 if (formattedStatus === 'Paid' && tenantToEdit.status !== 'Paid') {
-                                    const payment = askPayment();
+                                    const payment = askPayment(rentOf(tenantToEdit));
                                     if (!payment) return;
                                     changes.payments = [...(tenantToEdit.payments || []), payment];
                                 }
@@ -313,48 +270,7 @@ function setupEventListeners() {
 
                         if (!tenantToEdit) return;
 
-                        const newName = prompt("Edit Tenant Name:", tenantToEdit.name);
-                        if (newName === null) return;
-
-                        const newPhone = prompt("Edit Phone Number:", tenantToEdit.phone);
-                        if (newPhone === null) return;
-
-                        const newUnit = prompt("Edit Unit Number:", tenantToEdit.unit);
-                        if (newUnit === null) return;
-
-                        const newRentDueDate = prompt("Edit Rent Due Date (e.g., Oct 31, 2026):", tenantToEdit.rentDueDate || "Pending");
-                        if (newRentDueDate === null) return;
-
-                        const newStatus = prompt("Edit Status (Paid / Overdue):", tenantToEdit.status);
-                        if (newStatus === null) return;
-
-                        const unit = newUnit.trim();
-                        const status = newStatus.trim().toLowerCase();
-                        if (!newName.trim() || !unit) return alert("Name and unit are required.");
-                        if (!['paid', 'overdue'].includes(status)) return alert("Status must be Paid or Overdue.");
-                        if (tenants.some(t => t.id !== tenantToEdit.id && String(t.unit).trim().toLowerCase() === unit.toLowerCase()))
-                            return alert(`Unit ${unit} is already occupied.`);
-
-                        const updatedData = {
-                            ...tenantToEdit,
-                            name: newName.trim(),
-                            phone: newPhone.trim(),
-                            unit: newUnit.trim(),
-                            rentDueDate: newRentDueDate.trim(),
-                            status: status === 'paid' ? 'Paid' : 'Overdue'
-                        };
-
-                        if (updatedData.status === 'Paid' && tenantToEdit.status !== 'Paid') {
-                            const payment = askPayment();
-                            if (!payment) return;
-                            updatedData.payments = [...(tenantToEdit.payments || []), payment];
-                        }
-
-                        await updateTenant(recordId, updatedData);
-                        const updatedTenants = await getTenants();
-                        const defects = await getDefects();
-                        renderTenantTable(updatedTenants);
-                        updateDashboardStats(updatedTenants, defects);
+                        openTenantForm(tenantToEdit);
                     }
                 } catch (error) {
                     console.error("Failed to update record:", error);
@@ -374,6 +290,7 @@ function setupSidebarNavigation() {
     navItems.forEach(item => {
         item.addEventListener('click', async (e) => {
             e.preventDefault();
+            closeTenantForm();
 
             navItems.forEach(nav => nav.classList.remove('active'));
             item.classList.add('active');
