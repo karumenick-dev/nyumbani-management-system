@@ -1,7 +1,8 @@
-import { renderTenantTable, renderDefectsTable, updateDashboardStats, rentOf, normalizeUnit } from './ui.js';
-import { today, rosterReport, arrearsReport, defectsReport, downloadPdf, downloadExcel, downloadCsv } from './reports.js';
+import { renderTenantTable, renderDefectsTable, updateDashboardStats } from './ui.js';
+import { rosterReport, arrearsReport, defectsReport, downloadPdf, downloadExcel, downloadCsv } from './reports.js';
 import { openTenantForm, closeTenantForm, setupTenantForm } from './tenant-form.js';
-import { getTenants, removeTenant, updateTenant, getDefects, removeDefect, updateDefect, addDefect, getSession, signIn, signOut } from './api.js';
+import { openDefectForm, closeDefectForm, setupDefectForm } from './defect-form.js';
+import { getTenants, removeTenant, getDefects, removeDefect, getSession, signIn, signOut } from './api.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
     console.log("Nyumbani Management System initialized.");
@@ -9,7 +10,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     setupSidebarNavigation();
     setupDownloads();
     setupLogin();
-    setupTenantForm(loadAppData);
+    setupTenantForm(() => document.querySelector('.nav-item.active').click());
+    setupDefectForm(refreshDefects);
 
     try {
         if (await getSession()) await showApp();
@@ -22,6 +24,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 function showLogin(message = '') {
     closeTenantForm();
+    closeDefectForm();
     document.getElementById('tenant-table-body').innerHTML = '';
     document.querySelector('.app-container').hidden = true;
     document.getElementById('login-screen').hidden = false;
@@ -61,21 +64,6 @@ function setupLogin() {
         await signOut();
         showLogin();
     });
-}
-
-// Asks for the details of a rent payment. Returns null if it is cancelled or not a full payment.
-function askPayment(rent) {
-    const entered = prompt("Amount received (KSh):", rent);
-    if (entered === null) return null;
-    const amount = Number(entered.replace(/,/g, ''));
-    if (!(amount >= rent)) {
-        alert(`Enter at least KSh ${rent}. Part payments are not supported yet.`);
-        return null;
-    }
-    const method = prompt("Payment method (M-Pesa / Bank / Cash):", "M-Pesa");
-    if (method === null) return null;
-    const reference = prompt("Reference or receipt number (optional):") || "";
-    return { date: today(), amount, method: method.trim(), reference: reference.trim() };
 }
 
 function setupDownloads() {
@@ -125,36 +113,24 @@ async function loadAppData() {
 }
 
 
+async function refreshDefects() {
+    const defects = await getDefects();
+    const tenants = await getTenants();
+    renderDefectsTable(defects, tenants);
+    updateDashboardStats(tenants, defects);
+}
+
 function setupEventListeners() {
     document.getElementById('add-tenant-btn').addEventListener('click', () => openTenantForm());
 
-    const addDefectBtn = document.getElementById('add-defect-btn');
-    if (addDefectBtn) {
-        addDefectBtn.addEventListener('click', async () => {
-            const unit = prompt("Enter Unit Number (e.g., 01):");
-            if (!unit) return;
-            const description = prompt("Enter Defect Description (e.g., Faulty tap):");
-            if (!description) return;
-
-            const newDefect = {
-                unit: unit.trim(),
-                description: description.trim(),
-                status: "Pending",
-                reportedDate: today()
-            };
-
-            try {
-                await addDefect(newDefect);
-                const defects = await getDefects();
-                const tenants = await getTenants();
-                renderDefectsTable(defects, tenants);
-                updateDashboardStats(tenants, defects);
-            } catch (error) {
-                console.error("Failed to add defect:", error);
-                alert("Failed to add defect. Check console for details.");
-            }
-        });
-    }
+    document.getElementById('add-defect-btn').addEventListener('click', async () => {
+        try {
+            await openDefectForm();
+        } catch (error) {
+            console.error("Failed to open the defect form:", error);
+            alert("Could not load your tenants. Check your connection and try again.");
+        }
+    });
 
     const tableBody = document.getElementById('tenant-table-body');
     if (tableBody) {
@@ -209,62 +185,8 @@ function setupEventListeners() {
 
                         if (!defectToEdit) return;
 
-                        const newStatus = prompt(
-                            `Update Defect Status for Unit ${defectToEdit.unit}:\nEnter status (FIXED / IN PROGRESS):`,
-                            'IN PROGRESS'
-                        );
-
-                        if (newStatus !== null) {
-                            const trimmedStatus = newStatus.trim().toUpperCase();
-                            if (trimmedStatus === 'FIXED' || trimmedStatus === 'IN PROGRESS') {
-                                const changes = { ...defectToEdit, status: trimmedStatus };
-                                if (trimmedStatus === 'FIXED') {
-                                    const tenant = (await getTenants()).find(t => normalizeUnit(t.unit) === normalizeUnit(defectToEdit.unit));
-                                    changes.fixedDate = today();
-                                    changes.tenantName = tenant ? tenant.name : 'Unassigned';
-                                }
-                                await updateDefect(recordId, changes);
-
-                                const updatedDefects = await getDefects();
-                                const tenants = await getTenants();
-                                renderDefectsTable(updatedDefects, tenants);
-                                updateDashboardStats(tenants, updatedDefects);
-                            } else {
-                                alert("Invalid status! Please enter either 'FIXED' or 'IN PROGRESS'.");
-                            }
-                        }
-                    } else if (viewName.includes('Rent & Arrears')) {
-
-                        const tenants = await getTenants();
-                        const tenantToEdit = tenants.find(t => t.id.toString() === recordId.toString());
-
-                        if (!tenantToEdit) return;
-
-                        const newStatus = prompt(
-                            `Update Rent Status for Unit ${tenantToEdit.unit} (${tenantToEdit.name}):\nEnter status (Paid / Overdue):`,
-                            tenantToEdit.status || 'Paid'
-                        );
-
-                        if (newStatus !== null) {
-                            const trimmedStatus = newStatus.trim();
-                            const formattedStatus = trimmedStatus.charAt(0).toUpperCase() + trimmedStatus.slice(1).toLowerCase();
-                            
-                            if (formattedStatus === 'Paid' || formattedStatus === 'Overdue') {
-                                const changes = { ...tenantToEdit, status: formattedStatus };
-                                if (formattedStatus === 'Paid' && tenantToEdit.status !== 'Paid') {
-                                    const payment = askPayment(rentOf(tenantToEdit));
-                                    if (!payment) return;
-                                    changes.payments = [...(tenantToEdit.payments || []), payment];
-                                }
-                                await updateTenant(recordId, changes);
-                                
-                                document.querySelector('.nav-item.active').click();
-                            } else {
-                                alert("Invalid status! Please enter either 'Paid' or 'Overdue'.");
-                            }
-                        }
+                        await openDefectForm(defectToEdit);
                     } else {
-
                         const tenants = await getTenants();
                         const tenantToEdit = tenants.find(t => t.id.toString() === recordId.toString());
 
@@ -291,6 +213,7 @@ function setupSidebarNavigation() {
         item.addEventListener('click', async (e) => {
             e.preventDefault();
             closeTenantForm();
+            closeDefectForm();
 
             navItems.forEach(nav => nav.classList.remove('active'));
             item.classList.add('active');
