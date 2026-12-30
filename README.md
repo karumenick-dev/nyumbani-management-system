@@ -11,6 +11,8 @@ https://karumenick-dev.github.io/nyumbani-management-system/
 
 * Input Validation & State Feedback: Checks on unit numbers, names and statuses, with error messages when a request fails.
 
+* Tenant Form: Add and edit tenants on a single form, with each unit's own monthly rent.
+
 * Statements: Download the tenant roster and defect history as PDF, and rent payments and arrears as PDF, Excel or CSV.
 
 * Modular JavaScript Architecture: Clean separation of DOM manipulation, network requests, and application logic using ES6 modules.
@@ -54,7 +56,7 @@ npm run test:coverage
 The tests use a fake backend, so they do not change the live data.
 
 ## Limitations
-Only the owner can sign in. There is no "forgot password" screen yet. Rent is a fixed amount per unit and does not reset each month.
+Only the owner can sign in. There is no "forgot password" screen yet. Rent status does not reset each month.
 
 ## One or two sentences on what I learned
 Through building this project, I strengthened my understanding of modular JavaScript organization. I also gained practical experience in how to use Figma for creating a wireframe for easier UI/UX design and how to move from a mock server to a real database with secure login.
