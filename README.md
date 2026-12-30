@@ -1,11 +1,11 @@
 ## nyumbani-management-system
-Rent, arrears and residential defect tracker for a small block of units, built with plain JavaScript and a MockAPI backend.
+Rent, arrears and residential defect tracker for a small block of units, built with plain JavaScript and a Supabase database, with an owner login.
 
 ## Live demo link (GitHub Pages)
 https://karumenick-dev.github.io/nyumbani-management-system/
 
 ## Features list (bullet points)
-* Full CRUD Operations: Perform Create, Read, Update (`PUT`), and Delete actions via a RESTful API integration (MockAPI).
+* Full CRUD Operations: Perform Create, Read, Update (`PUT`), and Delete actions on a Supabase database.
 
 * Responsive Design: Adaptable layout built with semantic HTML and a cohesive 3-color palette that scales across mobile, tablet, and desktop screens.
 
@@ -22,11 +22,9 @@ https://karumenick-dev.github.io/nyumbani-management-system/
 
 * CSS: Responsive web design using media queries, modern layout systems, and custom color properties.
 
-* JavaScript: Modular scripting handling DOM interactions, form validation, and asynchronous HTTP calls (`GET`, `POST`, `PUT`, `DELETE`).
+* JavaScript: Modular scripting handling DOM interactions, form validation, and asynchronous HTTP calls to Supabase.
 
-* JSON Server: Used early in development to prototype endpoints and structure the sample data (`db.json`).
-
-* MockAPI: Cloud-hosted mock REST API providing persistent data storage for tenants and defects across application reloads.
+* Supabase: Database and owner login. Row level security means each owner can only reach their own records.
 
 * Git & GitHub: Version control utilizing feature branches, pull requests, a Project Board, and continuous deployment via GitHub Pages.
 
@@ -42,7 +40,10 @@ You need Node.js 22.12 or newer to run the tests.
    cd nyumbani-management-system
    ```
 
-2. Open `index.html` with the VS Code Live Server extension. Opening the file directly will not work, because the app uses JavaScript modules.
+2. Create a Supabase project, then run `setup.sql` in its SQL Editor.
+3. Under Authentication, add your user and turn off new sign-ups.
+4. Put your project URL and publishable key in `config.js`.
+5. Open `index.html` with the VS Code Live Server extension. Opening the file directly will not work, because the app uses JavaScript modules.
 
 ## Running the tests
 ```bash
@@ -53,10 +54,10 @@ npm run test:coverage
 The tests use a fake backend, so they do not change the live data.
 
 ## Limitations
-This is a portfolio demo. It has no login, so anyone can view and change the records. Use made-up data only.
+Only the owner can sign in. There is no "forgot password" screen yet. Rent is a fixed amount per unit and does not reset each month.
 
 ## One or two sentences on what I learned
-Through building this project, I strengthened my understanding of modular JavaScript organization. I also gained practical experience in how to use Figma for creating a wireframe for easier UI/UX design and how to transition a local mock server to cloud-hosted endpoints for live deployment.
+Through building this project, I strengthened my understanding of modular JavaScript organization. I also gained practical experience in how to use Figma for creating a wireframe for easier UI/UX design and how to move from a mock server to a real database with secure login.
 
 ## Figma Wireframe Link
 https://www.figma.com/design/emC9kqHzezsVF5YfujKMN5/Nyumbani-Management-System-Wireframe?node-id=0-1&t=V7JVk58ssecwNgau-1
