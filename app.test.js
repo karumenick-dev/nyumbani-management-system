@@ -13,6 +13,7 @@ let db, requests, answers, alerts;
 let start;
 globalThis.document = { addEventListener: (event, handler) => { start = handler; } };
 await import('./main.js');
+const { arrearsReport, arrearsCsv, defectsReport } = await import('./reports.js');
 
 beforeEach(() => {
     db = {
@@ -124,9 +125,10 @@ test('Rent & Arrears lists overdue tenants and stays correct after an edit', asy
     await startApp();
     await openView(1);
     assert.doesNotMatch(text('#tenant-table-body'), /Asha/);
-    answers = ['paid'];
+    answers = ['paid', '25,000', 'M-Pesa', 'ABC123'];
     await click($('.btn-edit'));
     assert.equal(db.tenants[1].status, 'Paid');
+    assert.equal(db.tenants[1].payments[0].reference, 'ABC123');
     assert.doesNotMatch(text('#tenant-table-body'), /Brian/);
     assert.equal($('#add-tenant-btn').style.display, 'none');
 });
@@ -136,7 +138,10 @@ test('updating a defect keeps its unit and description', async () => {
     await openView(2);
     answers = ['fixed'];
     await click($('.btn-edit'));
-    assert.deepEqual(db.defects[0], { id: '1', unit: '01', description: 'Leaking tap', status: 'FIXED' });
+    const { fixedDate, ...saved } = db.defects[0];
+    assert.deepEqual(saved, { id: '1', unit: '01', description: 'Leaking tap', status: 'FIXED', tenantName: 'Asha' });
+    assert.match(fixedDate, /^\d{4}-\d{2}-\d{2}$/);
+    assert.match(text('#tenant-table-body'), /No active defects/);
 });
 
 test('adds and deletes a defect', async () => {
@@ -153,4 +158,46 @@ test('tenant names are shown as text, not run as HTML', async () => {
     db.tenants[0].name = '<img src=x onerror=alert(1)>';
     await startApp();
     assert.equal($('#tenant-table-body img'), null);
+});
+test('cancelling the payment details leaves the tenant Overdue', async () => {
+    await startApp();
+    await openView(1);
+    answers = ['Paid', null];
+    await click($('.btn-edit'));
+    assert.equal(requests.length, 0);
+});
+
+test('a part payment is not accepted as Paid', async () => {
+    await startApp();
+    await openView(1);
+    answers = ['Paid', '1000'];
+    await click($('.btn-edit'));
+    assert.match(alerts[0], /Part payments/);
+    assert.equal(requests.length, 0);
+});
+
+test('the accounts statement lists payments and arrears', () => {
+    db.tenants[0].payments = [{ date: '2026-12-01', amount: 25000, method: 'Bank', reference: '=1+1' }];
+    const report = arrearsReport(db.tenants);
+    assert.equal(report.sections[0].rows.length, 1);
+    assert.equal(report.sections[1].rows.length, 1);
+    const csv = arrearsCsv(report);
+    assert.match(csv, /"Payment","2026-12-01","01","Asha","25000","Bank","'=1\+1"/);
+    assert.match(csv, /"Arrears","Nov 30, 2026","02","Brian","25000"/);
+});
+
+test('the defects statement keeps the history of fixed defects', () => {
+    db.defects.push({ id: '2', unit: '02', description: 'Broken lock', status: 'FIXED', fixedDate: '2026-12-20' });
+    const [current, fixed] = defectsReport(db.defects, db.tenants).sections;
+    assert.equal(current.rows.length, 1);
+    assert.equal(fixed.rows[0][2], 'Broken lock');
+});
+
+test('Excel and CSV buttons appear only under Rent & Arrears', async () => {
+    await startApp();
+    assert.equal($('#download-csv').hidden, true);
+    await openView(1);
+    assert.equal($('#download-csv').hidden, false);
+    await openView(2);
+    assert.equal($('#download-excel').hidden, true);
 });
