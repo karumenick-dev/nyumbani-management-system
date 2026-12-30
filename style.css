@@ -338,6 +338,12 @@ body {
     font-weight: 600;
     cursor: pointer;
 }
+
+.btn-secondary:hover {
+   background: #2563eb;
+   color: #ffffff;
+}
+
 .btn-secondary[hidden] { display: none; }
 [hidden] { display: none !important; }
 .login-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
