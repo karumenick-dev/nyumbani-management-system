@@ -9,7 +9,10 @@ create table public.tenants (
     phone text,
     "rentDueDate" text,
     status text not null check (status in ('Paid', 'Overdue')),
-    payments jsonb not null default '[]'
+    payments jsonb not null default '[]',
+    email text,
+    "secondPhone" text,
+    "monthlyRent" numeric(12,2) not null default 25000 check ("monthlyRent" > 0)
 );
 
 -- One tenant per unit
