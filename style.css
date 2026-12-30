@@ -339,3 +339,21 @@ body {
     cursor: pointer;
 }
 .btn-secondary[hidden] { display: none; }
+[hidden] { display: none !important; }
+.login-screen { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
+.login-card {
+    width: 100%;
+    max-width: 360px;
+    background: #ffffff;
+    border-top: 6px solid #b90000;
+    border-radius: 12px;
+    padding: 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+.login-card h1 { font-size: 24px; text-align: center; }
+.login-card label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+.login-card input { padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 16px; }
+.login-error { color: #dc2626; text-align: center; }
