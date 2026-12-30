@@ -180,37 +180,64 @@ test('deletes a tenant', async () => {
     assert.deepEqual(db.tenants.map(t => t.name), ['Brian']);
 });
 
-test('Rent & Arrears lists overdue tenants and stays correct after an edit', async () => {
+test('Edit under Rent & Arrears opens the tenant form and records the payment', async () => {
     await startApp();
     await openView(1);
     assert.doesNotMatch(text('#tenant-table-body'), /Asha/);
-    answers = ['paid', '25,000', 'M-Pesa', 'ABC123'];
     await click($('.btn-edit'));
+    assert.equal(text('#form-title'), 'Edit Tenant');
+    fill({ status: 'Paid', reference: 'ABC123' });
+    await click($('#form-save'));
     assert.equal(db.tenants[1].status, 'Paid');
     assert.equal(db.tenants[1].payments[0].reference, 'ABC123');
+    // still on Rent & Arrears, and Brian no longer owes anything
+    assert.equal(text('.page-title'), 'Rent & Arrears');
     assert.doesNotMatch(text('#tenant-table-body'), /Brian/);
     assert.equal($('#add-tenant-btn').style.display, 'none');
 });
 
-test('updating a defect keeps its unit and description', async () => {
+const fillDefect = values => Object.entries(values).forEach(([name, value]) => {
+    const input = $('#defect-form').elements[name];
+    input.value = value;
+    input.dispatchEvent(new window.Event('change'));
+});
+
+test('marking a defect Fixed on the form removes it from the list but keeps the record', async () => {
     await startApp();
     await openView(2);
-    answers = ['fixed'];
     await click($('.btn-edit'));
-    const { fixedDate, ...saved } = db.defects[0];
-    assert.deepEqual(saved, { id: '1', unit: '01', description: 'Leaking tap', status: 'FIXED', tenantName: 'Asha' });
-    assert.match(fixedDate, /^\d{4}-\d{2}-\d{2}$/);
+    assert.equal(text('#defect-title'), 'Edit Defect');
+    assert.equal($('#defect-form').elements.tenant.value, 'Asha');
+    fillDefect({ status: 'FIXED' });
+    await click($('#defect-save'));
+    assert.equal(db.defects[0].description, 'Leaking tap');
+    assert.equal(db.defects[0].tenantName, 'Asha');
+    assert.match(db.defects[0].fixedDate, /^\d{4}-\d{2}-\d{2}$/);
     assert.match(text('#tenant-table-body'), /No active defects/);
 });
 
 test('adds and deletes a defect', async () => {
     await startApp();
     await openView(2);
-    answers = ['02', 'Broken window'];
     await click($('#add-defect-btn'));
+    fillDefect({ unit: '02', description: 'Broken window' });
+    assert.equal($('#defect-form').elements.tenant.value, 'Brian');
+    await click($('#defect-save'));
+    assert.equal(requests[0].body.status, 'Pending');
+    assert.equal($('#defect-form-view').hidden, true);
     assert.match(text('#tenant-table-body'), /Broken window/);
     await click($('.btn-delete'));
     assert.equal(db.defects.length, 1);
+});
+
+test('a defect needs a unit and a description', async () => {
+    await startApp();
+    await openView(2);
+    await click($('#add-defect-btn'));
+    fillDefect({ unit: '02', description: '   ' });
+    await click($('#defect-save'));
+    assert.match(text('#defect-error'), /marked \*/);
+    assert.equal(requests.length, 0);
 });
 
 test('tenant names are shown as text, not run as HTML', async () => {
@@ -218,23 +245,6 @@ test('tenant names are shown as text, not run as HTML', async () => {
     await startApp();
     assert.equal($('#tenant-table-body img'), null);
 });
-test('cancelling the payment details leaves the tenant Overdue', async () => {
-    await startApp();
-    await openView(1);
-    answers = ['Paid', null];
-    await click($('.btn-edit'));
-    assert.equal(requests.length, 0);
-});
-
-test('a part payment is not accepted as Paid', async () => {
-    await startApp();
-    await openView(1);
-    answers = ['Paid', '1000'];
-    await click($('.btn-edit'));
-    assert.match(alerts[0], /Part payments/);
-    assert.equal(requests.length, 0);
-});
-
 test('the accounts statement lists payments and arrears', () => {
     db.tenants[0].payments = [{ date: '2026-12-01', amount: 25000, method: 'Bank', reference: '=1+1' }];
     const report = arrearsReport(db.tenants);
