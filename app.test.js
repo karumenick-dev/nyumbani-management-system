@@ -109,42 +109,69 @@ test('shows an error message when the backend is unreachable', async () => {
     assert.match(text('#tenant-table-body'), /Failed to connect/);
 });
 
-test('cancelling the status prompt saves a new tenant as Overdue', async () => {
+const fill = values => Object.entries(values).forEach(([name, value]) => {
+    const input = $('#tenant-form').elements[name];
+    input.value = value;
+    input.dispatchEvent(new window.Event('change'));
+});
+const newTenant = { firstName: 'Carol', lastName: 'Wanjiru', phone: '0700000003', unit: '03', rentDueDate: '2026-12-05' };
+
+test('adds a tenant from the form, Overdue unless marked Paid', async () => {
     await startApp();
-    answers = ['03', 'Carol', '0700000003', 'Dec 5, 2026', null];
     await click($('#add-tenant-btn'));
-    assert.equal(requests[0].action, 'insert');
+    assert.equal($('#tenant-form-view').hidden, false);
+    fill(newTenant);
+    await click($('#form-save'));
+    assert.equal(requests[0].body.name, 'Carol Wanjiru');
     assert.equal(requests[0].body.status, 'Overdue');
+    assert.equal(requests[0].body.rentDueDate, 'December 5, 2026');
+    assert.equal($('#tenant-form-view').hidden, true);
 });
 
-test('will not add a tenant to an occupied unit', async () => {
+test('records the payment and the rent for a tenant added as Paid', async () => {
     await startApp();
-    answers = ['01'];
     await click($('#add-tenant-btn'));
-    assert.match(alerts[0], /already occupied/);
-    assert.equal(requests.length, 0);
+    fill({ ...newTenant, monthlyRent: '18000', status: 'Paid', reference: 'XY9' });
+    await click($('#form-save'));
+    assert.equal(requests[0].body.payments[0].amount, 18000);
+    assert.equal(requests[0].body.payments[0].reference, 'XY9');
+    assert.match(text('#rent-collected-value'), /43,000/);
 });
 
-for (const [label, input, expected] of [
-    ['a blank name', ['', '070', '01', 'x', 'Paid'], /required/],
-    ['an unknown status', ['Asha', '070', '01', 'x', 'banana'], /Paid or Overdue/],
-    ['a unit already taken', ['Asha', '070', '02', 'x', 'Paid'], /already occupied/],
+for (const [label, changes, expected] of [
+    ['a blank name', { firstName: '  ' }, /marked \*/],
+    ['a unit already taken', { unit: '02' }, /already occupied/],
+    ['a part payment', { status: 'Paid', amount: '100' }, /Part payments/],
 ]) {
-    test(`rejects ${label} when editing a tenant`, async () => {
+    test(`rejects ${label} in the tenant form`, async () => {
         await startApp();
-        answers = [...input];
-        await click($('.btn-edit'));
-        assert.match(alerts[0], expected);
+        await click($('#add-tenant-btn'));
+        fill({ ...newTenant, ...changes });
+        await click($('#form-save'));
+        assert.match(text('#form-error'), expected);
         assert.equal(requests.length, 0);
+        assert.equal($('#tenant-form-view').hidden, false);
     });
 }
 
-test('saves a valid tenant edit', async () => {
+test('editing fills in the form and saves the changes', async () => {
     await startApp();
-    answers = ['Asha W', '0711', '05', 'Dec 1, 2026', 'Overdue'];
     await click($('.btn-edit'));
-    assert.equal(requests[0].body.name, 'Asha W');
+    assert.equal(text('#form-title'), 'Edit Tenant');
+    assert.equal($('#tenant-form').elements.firstName.value, 'Asha');
+    assert.equal($('#tenant-form').elements.rentDueDate.value, '2026-11-30');
+    fill({ lastName: 'Otieno', unit: '05' });
+    await click($('#form-save'));
+    assert.equal(requests[0].body.name, 'Asha Otieno');
     assert.equal(requests[0].body.unit, '05');
+});
+
+test('Back closes the form without saving', async () => {
+    await startApp();
+    await click($('#add-tenant-btn'));
+    await click($('#form-back'));
+    assert.equal($('#tenant-form-view').hidden, true);
+    assert.equal(requests.length, 0);
 });
 
 test('deletes a tenant', async () => {
