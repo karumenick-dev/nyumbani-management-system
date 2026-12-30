@@ -94,7 +94,7 @@
             </section>
 
             <!----- Add / Edit Tenant Form ----->
-            <section id="tenant-form-view" hidden>
+            <section id="tenant-form-view" class="form-view" hidden>
                 <div class="form-header">
                     <div>
                         <h1 id="form-title">Add Tenant</h1>
@@ -126,6 +126,34 @@
                     <div class="form-actions">
                         <button type="button" id="form-cancel" class="btn-secondary">Cancel</button>
                         <button type="submit" id="form-save" class="btn-primary">Save Tenant</button>
+                    </div>
+                </form>
+            </section>
+
+            <!----- Add / Edit Defect Form ----->
+            <section id="defect-form-view" class="form-view" hidden>
+                <div class="form-header">
+                    <div>
+                        <h1 id="defect-title">Add Defect</h1>
+                        <p>Record the problem, the unit and its progress.</p>
+                    </div>
+                    <button type="button" id="defect-back" class="btn-secondary">Back</button>
+                </div>
+                <form id="defect-form" class="form-card">
+                    <h2>Defect Form</h2>
+                    <p>Fields marked * are required.</p>
+                    <div class="form-grid">
+                        <label class="field"><span>Unit Number *</span><select name="unit" required></select></label>
+                        <label class="field"><span>Tenant Name</span><input type="text" name="tenant" readonly></label>
+                        <label class="field"><span>Date Reported</span><input type="date" name="reportedDate"></label>
+                        <label class="field"><span>Status *</span><select name="status"><option value="Pending">Pending</option><option value="IN PROGRESS">In Progress</option><option value="FIXED">Fixed</option></select></label>
+                        <label class="field" id="fixed-date-field" hidden><span>Date Fixed</span><input type="date" name="fixedDate"></label>
+                        <label class="field full-width"><span>Defect Description *</span><textarea name="description" rows="4" required></textarea></label>
+                    </div>
+                    <p id="defect-error" class="login-error" role="alert"></p>
+                    <div class="form-actions">
+                        <button type="button" id="defect-cancel" class="btn-secondary">Cancel</button>
+                        <button type="submit" id="defect-save" class="btn-primary">Save Defect</button>
                     </div>
                 </form>
             </section>
