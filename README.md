@@ -17,7 +17,11 @@ https://karumenick-dev.github.io/nyumbani-management-system/
 
 * CAPTCHA: Cloudflare Turnstile on the sign-in form, checked by Supabase, to keep bots out.
 
-* Dark Mode: A button in the header switches between light and dark, and the choice is remembered.
+* Dark Mode: The app starts in light mode. A button in the header switches to dark until you next sign in.
+
+* Monthly Reset: A Paid tenant becomes Overdue the day after their due date. Recording a payment moves the due date on a month. Arrears count one month's rent per overdue tenant.
+
+* Forgot Password: An emailed link lets an owner choose a new password. In Supabase, add the live site under Authentication → URL Configuration. Supabase's built-in email only reaches your own team (2 per hour), so set up custom SMTP for other owners.
 
 * Defect Form: Report and update defects on a single form, choosing from occupied units.
 
