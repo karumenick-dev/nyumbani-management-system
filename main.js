@@ -121,7 +121,14 @@ async function refreshDefects() {
 }
 
 function setupEventListeners() {
-    document.getElementById('add-tenant-btn').addEventListener('click', () => openTenantForm());
+    document.getElementById('add-tenant-btn').addEventListener('click', async () => {
+        try {
+            await openTenantForm();
+        } catch (error) {
+            console.error("Failed to open the tenant form:", error);
+            alert("Could not load your units. Check your connection and try again.");
+        }
+    });
 
     document.getElementById('add-defect-btn').addEventListener('click', async () => {
         try {
@@ -192,7 +199,7 @@ function setupEventListeners() {
 
                         if (!tenantToEdit) return;
 
-                        openTenantForm(tenantToEdit);
+                        await openTenantForm(tenantToEdit);
                     }
                 } catch (error) {
                     console.error("Failed to update record:", error);
