@@ -425,3 +425,7 @@ fieldset.form-grid legend { font-weight: 700; padding: 22px 0 16px; }
     .sidebar { position: relative; }
     #sign-out-btn { position: absolute; right: 40px; bottom: 16px; height: 40px; margin: 0; }
 }
+
+/* Number of units */
+.link-button { background: none; border: none; padding: 4px 8px; color: #2563eb; font: inherit; font-size: 14px; text-decoration: underline; cursor: pointer; }
+.link-button[hidden] { display: none; }
