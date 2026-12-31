@@ -2,6 +2,7 @@
 import { RENT_PER_UNIT, getTotalUnits, rentOf, normalizeUnit } from './ui.js';
 import { today, monthName } from './reports.js';
 import { getTenants, addTenant, updateTenant } from './api.js';
+import { formatDate, nextDueDate } from './rent.js';
 
 let editing = null; // the tenant being edited, or null when adding
 let history = []; // payments as they will be saved
@@ -19,7 +20,7 @@ function toPicker(text) {
 
 function fromPicker(value) {
     if (!value) return 'Pending';
-    return new Date(`${value}T00:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    return formatDate(new Date(`${value}T00:00:00`));
 }
 
 // Payment details are asked for when a tenant changes to Paid, or when another payment is added
@@ -58,7 +59,7 @@ function showHistory() {
         remove.textContent = 'Remove';
         remove.addEventListener('click', () => {
             history.splice(index, 1);
-            $('history-note').textContent = 'Removed when you save. If this month is now unpaid, set Rent Status to Overdue.';
+            $('history-note').textContent = 'Removed when you save. If this month is now unpaid, set Rent Status to Overdue and correct the due date.';
             showHistory();
             showMonthWarning();
         });
@@ -162,7 +163,16 @@ async function save() {
         const amount = Number(value('amount'));
         if (!(amount >= monthlyRent)) throw new Error(`Enter at least KSh ${monthlyRent.toLocaleString()}. Part payments are not supported yet.`);
         if (monthAlreadyPaid(month) && !confirm(`${monthName(month)} already has a payment for this tenant. Record another one?`)) return false;
-        tenant.payments = [...history, { date: today(), month, amount, method: value('method'), reference: value('reference') }];
+        const payment = { date: today(), month, amount, method: value('method'), reference: value('reference') };
+        // A payment moves the due date on a month, unless the owner typed a different date
+        if (editing && value('rentDueDate') === toPicker(editing.rentDueDate)) {
+            const next = nextDueDate(editing.rentDueDate, history.at(-1)?.dueDay);
+            if (next) {
+                tenant.rentDueDate = next.date;
+                payment.dueDay = next.day;
+            }
+        }
+        tenant.payments = [...history, payment];
     }
 
     if (editing) await updateTenant(editing.id, tenant);
