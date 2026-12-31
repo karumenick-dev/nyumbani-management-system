@@ -406,3 +406,9 @@ fieldset.form-grid legend { font-weight: 700; padding: 22px 0 16px; }
 #add-payment { margin-top: 18px; }
 #add-payment[hidden] { display: none; }
 .field input[type="month"] { min-width: 0; }
+/* Sign out sits in the red banner: under the menu on small screens, far right on wide ones */
+#sign-out-btn { margin-top: 12px; }
+@media (min-width: 1100px) {
+    .sidebar { position: relative; }
+    #sign-out-btn { position: absolute; right: 40px; bottom: 24px; margin: 0; }
+}
