@@ -1,5 +1,5 @@
 // Downloadable statements. Each report is built as plain data first, then written to PDF, Excel or CSV.
-import { rentOf, normalizeUnit } from './ui.js';
+import { rentOf, normalizeUnit, getTotalUnits } from './ui.js';
 
 export const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, local time
 
@@ -16,7 +16,7 @@ export function rosterReport(tenants) {
     return {
         name: 'tenant-roster',
         title: 'Tenant Roster',
-        summary: [`Occupied units: ${tenants.length}`],
+        summary: [`Occupied units: ${tenants.length} of ${getTotalUnits()}`],
         sections: [{
             title: 'Tenants',
             head: ['Unit', 'Tenant', 'Phone', 'Email', 'Monthly rent (KSh)', 'Rent due date', 'Status'],
