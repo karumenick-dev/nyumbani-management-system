@@ -1,8 +1,9 @@
-import { renderTenantTable, renderDefectsTable, updateDashboardStats } from './ui.js';
+import { renderTenantTable, renderDefectsTable, updateDashboardStats, setTotalUnits } from './ui.js';
+import { openUnitsScreen, closeUnitsScreen, setupUnitsScreen } from './units.js';
 import { rosterReport, arrearsReport, defectsReport, downloadPdf, downloadExcel, downloadCsv } from './reports.js';
 import { openTenantForm, closeTenantForm, setupTenantForm } from './tenant-form.js';
 import { openDefectForm, closeDefectForm, setupDefectForm } from './defect-form.js';
-import { getTenants, removeTenant, getDefects, removeDefect, getSession, signIn, signOut } from './api.js';
+import { getTenants, removeTenant, getDefects, removeDefect, getSession, signIn, signOut, getUnitCount } from './api.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
     console.log("Nyumbani Management System initialized.");
@@ -12,6 +13,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     setupLogin();
     setupTenantForm(() => document.querySelector('.nav-item.active').click());
     setupDefectForm(refreshDefects);
+    setupUnitsScreen(showDashboard);
 
     try {
         if (await getSession()) await showApp();
@@ -25,15 +27,27 @@ document.addEventListener('DOMContentLoaded', async () => {
 function showLogin(message = '') {
     closeTenantForm();
     closeDefectForm();
+    closeUnitsScreen();
     document.getElementById('tenant-table-body').innerHTML = '';
     document.querySelector('.app-container').hidden = true;
     document.getElementById('login-screen').hidden = false;
     document.getElementById('login-error').textContent = message;
 }
 
+// After signing in, a new owner is first asked how many units they have
 async function showApp() {
+    const units = await getUnitCount();
     document.getElementById('login-screen').hidden = true;
+
+    if (!units) return openUnitsScreen({ firstTime: true });
+    setTotalUnits(units);
+    await showDashboard();
+}
+
+async function showDashboard() {
     document.querySelector('.app-container').hidden = false;
+    closeTenantForm();
+    closeDefectForm();
 
     // Always start on the Tenant Roster
     const navItems = document.querySelectorAll('.nav-item');
@@ -60,9 +74,20 @@ function setupLogin() {
         }
     });
 
-    document.getElementById('sign-out-btn').addEventListener('click', async () => {
+    const leave = async () => {
         await signOut();
         showLogin();
+    };
+    document.getElementById('sign-out-btn').addEventListener('click', leave);
+    document.getElementById('units-sign-out').addEventListener('click', leave);
+
+    document.getElementById('change-units').addEventListener('click', async () => {
+        try {
+            await openUnitsScreen();
+        } catch (error) {
+            console.error("Failed to open the units screen:", error);
+            alert("Could not load your units. Check your connection and try again.");
+        }
     });
 }
 
