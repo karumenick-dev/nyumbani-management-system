@@ -1,5 +1,5 @@
 // The full-page form for adding and editing a tenant.
-import { RENT_PER_UNIT, rentOf } from './ui.js';
+import { RENT_PER_UNIT, TOTAL_UNITS, rentOf, normalizeUnit } from './ui.js';
 import { today, monthName } from './reports.js';
 import { getTenants, addTenant, updateTenant } from './api.js';
 
@@ -71,7 +71,26 @@ function showHistory() {
     $('history-rows').replaceChildren(...rows);
 }
 
-export function openTenantForm(tenant = null) {
+// Offers only the empty units, plus the tenant's own unit when editing
+function listUnits(tenants) {
+    const taken = new Set(tenants.filter(t => t.id !== editing?.id).map(t => normalizeUnit(t.unit)));
+    const units = Array.from({ length: TOTAL_UNITS }, (_, i) => String(i + 1).padStart(2, '0'))
+        .filter(unit => !taken.has(normalizeUnit(unit)));
+
+    // "4" and "04" are the same unit; anything else already saved is kept as it is
+    let current = '';
+    if (editing) {
+        current = units.find(u => normalizeUnit(u) === normalizeUnit(editing.unit)) || editing.unit;
+        if (!units.includes(current)) units.push(current);
+    }
+
+    field('unit').replaceChildren(new window.Option('Select a unit', ''), ...units.map(u => new window.Option(u, u)));
+    field('unit').value = current;
+    if (!units.length) $('form-error').textContent = 'All units are occupied.';
+}
+
+export async function openTenantForm(tenant = null) {
+    const tenants = await getTenants();
     editing = tenant;
     $('tenant-form').reset();
     $('form-error').textContent = '';
@@ -84,7 +103,6 @@ export function openTenantForm(tenant = null) {
         phone: tenant?.phone || '',
         secondPhone: tenant?.secondPhone || '',
         email: tenant?.email || '',
-        unit: tenant?.unit || '',
         monthlyRent: tenant ? rentOf(tenant) : RENT_PER_UNIT,
         rentDueDate: toPicker(tenant?.rentDueDate),
         status: tenant?.status || 'Overdue',
@@ -92,6 +110,7 @@ export function openTenantForm(tenant = null) {
     Object.entries(values).forEach(([name, value]) => { field(name).value = value; });
     // a tenant already saved with one name shouldn't be blocked from editing
     field('lastName').required = !tenant || others.length > 0;
+    listUnits(tenants);
     history = [...(tenant?.payments || [])];
     recordAnother = false;
     $('history-note').textContent = '';
@@ -119,7 +138,7 @@ async function save() {
     if (!(monthlyRent > 0)) throw new Error('Monthly rent must be more than zero.');
 
     const tenants = await getTenants();
-    if (tenants.some(t => t.id !== editing?.id && String(t.unit).trim().toLowerCase() === unit.toLowerCase())) {
+    if (tenants.some(t => t.id !== editing?.id && normalizeUnit(t.unit) === normalizeUnit(unit))) {
         throw new Error(`Unit ${unit} is already occupied.`);
     }
 
