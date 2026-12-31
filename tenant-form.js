@@ -1,9 +1,11 @@
 // The full-page form for adding and editing a tenant.
 import { RENT_PER_UNIT, rentOf } from './ui.js';
-import { today } from './reports.js';
+import { today, monthName } from './reports.js';
 import { getTenants, addTenant, updateTenant } from './api.js';
 
 let editing = null; // the tenant being edited, or null when adding
+let history = []; // payments as they will be saved
+let recordAnother = false; // true when adding a payment for a tenant who is already Paid
 let onSaved = () => {};
 
 const $ = id => document.getElementById(id);
@@ -20,12 +22,53 @@ function fromPicker(value) {
     return new Date(`${value}T00:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 }
 
-// Payment details are only asked for when a tenant changes to Paid
+// Payment details are asked for when a tenant changes to Paid, or when another payment is added
 function showPaymentFields() {
-    const needed = field('status').value === 'Paid' && editing?.status !== 'Paid';
+    const paid = field('status').value === 'Paid';
+    const alreadyPaid = editing?.status === 'Paid';
+    const needed = paid && (!alreadyPaid || recordAnother);
     $('payment-fields').hidden = !needed;
     $('payment-fields').disabled = !needed;
+    $('add-payment').hidden = !(paid && alreadyPaid && !recordAnother);
     if (needed && !field('amount').value) field('amount').value = field('monthlyRent').value;
+    if (needed && !field('month').value) field('month').value = today().slice(0, 7);
+    showMonthWarning();
+}
+
+const monthAlreadyPaid = month => history.some(p => p.month === month);
+
+function showMonthWarning() {
+    const month = field('month').value;
+    const warn = !$('payment-fields').hidden && monthAlreadyPaid(month);
+    $('month-warning').textContent = warn ? `${monthName(month)} already has a payment.` : '';
+}
+
+function showHistory() {
+    $('payment-history').hidden = !editing?.payments?.length;
+    const cell = text => {
+        const td = document.createElement('td');
+        td.textContent = text;
+        return td;
+    };
+    const rows = history.map((payment, index) => {
+        const row = document.createElement('tr');
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'btn-delete';
+        remove.textContent = 'Remove';
+        remove.addEventListener('click', () => {
+            history.splice(index, 1);
+            $('history-note').textContent = 'Removed when you save. If this month is now unpaid, set Rent Status to Overdue.';
+            showHistory();
+            showMonthWarning();
+        });
+        const action = document.createElement('td');
+        action.append(remove);
+        row.append(cell(monthName(payment.month) || '-'), cell(payment.date), cell(`KSh ${payment.amount.toLocaleString()}`),
+            cell(payment.method), cell(payment.reference || '-'), action);
+        return row;
+    });
+    $('history-rows').replaceChildren(...rows);
 }
 
 export function openTenantForm(tenant = null) {
@@ -49,6 +92,10 @@ export function openTenantForm(tenant = null) {
     Object.entries(values).forEach(([name, value]) => { field(name).value = value; });
     // a tenant already saved with one name shouldn't be blocked from editing
     field('lastName').required = !tenant || others.length > 0;
+    history = [...(tenant?.payments || [])];
+    recordAnother = false;
+    $('history-note').textContent = '';
+    showHistory();
     showPaymentFields();
 
     document.querySelector('.main-workspace').classList.add('form-open');
@@ -87,22 +134,31 @@ async function save() {
         email: value('email'),
         // keep wording such as "Pending" if the date picker was left alone
         rentDueDate: !value('rentDueDate') && editing?.rentDueDate ? editing.rentDueDate : fromPicker(value('rentDueDate')),
-        payments: editing?.payments || [],
+        payments: history,
     };
 
-    if (status === 'Paid' && editing?.status !== 'Paid') {
+    if (!$('payment-fields').disabled) {
+        const month = value('month');
+        if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('Choose the month being paid for.');
         const amount = Number(value('amount'));
         if (!(amount >= monthlyRent)) throw new Error(`Enter at least KSh ${monthlyRent.toLocaleString()}. Part payments are not supported yet.`);
-        tenant.payments = [...tenant.payments, { date: today(), amount, method: value('method'), reference: value('reference') }];
+        if (monthAlreadyPaid(month) && !confirm(`${monthName(month)} already has a payment for this tenant. Record another one?`)) return false;
+        tenant.payments = [...history, { date: today(), month, amount, method: value('method'), reference: value('reference') }];
     }
 
     if (editing) await updateTenant(editing.id, tenant);
     else await addTenant(tenant);
+    return true;
 }
 
 export function setupTenantForm(afterSave) {
     onSaved = afterSave;
     field('status').addEventListener('change', showPaymentFields);
+    field('month').addEventListener('change', showMonthWarning);
+    $('add-payment').addEventListener('click', () => {
+        recordAnother = true;
+        showPaymentFields();
+    });
     $('form-back').addEventListener('click', closeTenantForm);
     $('form-cancel').addEventListener('click', closeTenantForm);
 
@@ -111,9 +167,10 @@ export function setupTenantForm(afterSave) {
         $('form-error').textContent = '';
         $('form-save').disabled = true; // stops a double click saving twice
         try {
-            await save();
-            closeTenantForm();
-            await onSaved();
+            if (await save()) {
+                closeTenantForm();
+                await onSaved();
+            }
         } catch (error) {
             console.error('Failed to save tenant:', error);
             $('form-error').textContent = error.message || 'Failed to save. Please try again.';
