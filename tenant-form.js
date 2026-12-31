@@ -1,5 +1,5 @@
 // The full-page form for adding and editing a tenant.
-import { RENT_PER_UNIT, TOTAL_UNITS, rentOf, normalizeUnit } from './ui.js';
+import { RENT_PER_UNIT, getTotalUnits, rentOf, normalizeUnit } from './ui.js';
 import { today, monthName } from './reports.js';
 import { getTenants, addTenant, updateTenant } from './api.js';
 
@@ -74,7 +74,7 @@ function showHistory() {
 // Offers only the empty units, plus the tenant's own unit when editing
 function listUnits(tenants) {
     const taken = new Set(tenants.filter(t => t.id !== editing?.id).map(t => normalizeUnit(t.unit)));
-    const units = Array.from({ length: TOTAL_UNITS }, (_, i) => String(i + 1).padStart(2, '0'))
+    const units = Array.from({ length: getTotalUnits() }, (_, i) => String(i + 1).padStart(2, '0'))
         .filter(unit => !taken.has(normalizeUnit(unit)));
 
     // "4" and "04" are the same unit; anything else already saved is kept as it is
