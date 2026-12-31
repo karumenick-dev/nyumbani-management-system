@@ -7,7 +7,7 @@ import { JSDOM } from 'jsdom';
 
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 
-let db, requests, answers, alerts, signedIn, offline;
+let db, requests, answers, alerts, signedIn, offline, account;
 
 // main.js registers one start-up handler when imported; capture it so each test can run it on a fresh page
 let start;
@@ -28,6 +28,7 @@ beforeEach(() => {
     alerts = [];
     signedIn = true;
     offline = false;
+    account = { totalUnits: 16 };
 });
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 20));
@@ -66,6 +67,8 @@ const fakeSupabase = {
                 return { error: null };
             },
             signOut: async () => { signedIn = false; },
+            getUser: async () => ({ data: { user: { user_metadata: account } }, error: null }),
+            updateUser: async ({ data }) => { Object.assign(account, data); return { error: null }; },
         },
     }),
 };
@@ -364,4 +367,34 @@ test('will not save a unit that was taken while the form was open', async () => 
     await click($('#form-save'));
     assert.match(text('#form-error'), /already occupied/);
     assert.equal(requests.length, 0);
+});
+const saveUnits = async count => {
+    $('#units-input').value = count;
+    await click($('#units-form button[type=submit]'));
+};
+
+test('a new owner is asked for the number of units before seeing the dashboard', async () => {
+    account = {};
+    await startApp();
+    assert.equal($('#units-screen').hidden, false);
+    assert.equal($('.app-container').hidden, true);
+    await saveUnits('30');
+    assert.equal(account.totalUnits, 30);
+    assert.equal($('.app-container').hidden, false);
+    assert.equal(text('#total-units-count'), '2/30');
+    await click($('#add-tenant-btn'));
+    assert.equal(unitChoices().length, 28);
+    assert.equal(unitChoices().at(-1), '30');
+});
+
+test('the number of units can be changed, but not below the units in use', async () => {
+    await startApp();
+    assert.equal($('#units-screen').hidden, true);
+    await click($('#change-units'));
+    assert.equal($('#units-input').value, '16');
+    await saveUnits('1');
+    assert.match(text('#units-error'), /2 or more/);
+    assert.equal(account.totalUnits, 16);
+    await saveUnits('120');
+    assert.equal(text('#total-units-count'), '2/120');
 });
