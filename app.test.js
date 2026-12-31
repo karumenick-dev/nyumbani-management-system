@@ -7,7 +7,7 @@ import { JSDOM } from 'jsdom';
 
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 
-let db, requests, answers, alerts, signedIn, offline, account;
+let db, requests, answers, alerts, signedIn, offline, account, config, turnstile, sentToken;
 
 // main.js registers one start-up handler when imported; capture it so each test can run it on a fresh page
 let start;
@@ -29,6 +29,9 @@ beforeEach(() => {
     signedIn = true;
     offline = false;
     account = { totalUnits: 16 };
+    config = {};
+    turnstile = undefined;
+    sentToken = undefined;
 });
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 20));
@@ -61,7 +64,8 @@ const fakeSupabase = {
         from: query,
         auth: {
             getSession: async () => ({ data: { session: signedIn ? {} : null } }),
-            signInWithPassword: async ({ password }) => {
+            signInWithPassword: async ({ password, options }) => {
+                sentToken = options?.captchaToken;
                 if (password !== 'correct') return { error: new Error('Invalid login credentials') };
                 signedIn = true;
                 return { error: null };
@@ -78,7 +82,8 @@ async function startApp() {
     // jsdom has no innerText, so map it to textContent
     Object.defineProperty(window.HTMLElement.prototype, 'innerText', { get() { return this.textContent; } });
     window.supabase = fakeSupabase;
-    window.CONFIG = {};
+    window.CONFIG = config;
+    window.turnstile = turnstile;
     Object.assign(globalThis, {
         window,
         document: window.document,
@@ -410,4 +415,26 @@ test('the theme button switches between light and dark and remembers the choice'
     assert.equal(window.document.documentElement.dataset.theme, 'dark');
     assert.equal(window.localStorage.getItem('theme'), 'dark');
     assert.equal(button.textContent, 'Light mode');
+});
+test('sign-in waits for the CAPTCHA and sends its token', async () => {
+    signedIn = false;
+    config = { TURNSTILE_SITE_KEY: 'test-site-key' };
+    let widget, resets = 0;
+    turnstile = { render: (box, options) => { widget = options; return 'w'; }, reset: () => { resets++; } };
+    await startApp();
+    const submit = async () => {
+        $('#login-email').value = 'owner@example.com';
+        $('#login-password').value = 'correct';
+        await click($('#login-form button[type="submit"]'));
+    };
+
+    await submit();
+    assert.match(text('#login-error'), /CAPTCHA/);
+    assert.equal(signedIn, false);
+
+    widget.callback('token-123');
+    await submit();
+    assert.equal(sentToken, 'token-123');
+    assert.equal(signedIn, true);
+    assert.equal(resets, 1);
 });

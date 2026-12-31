@@ -2,5 +2,7 @@
 // NEVER put the secret or service_role key in this file.
 window.CONFIG = {
     SUPABASE_URL: 'https://hxgwexmemxpxpzpztugk.supabase.co',
-    SUPABASE_KEY: '0x4AAAAAAHK4fogoCHwKVqPQ'
+    SUPABASE_KEY: '0x4AAAAAAHK4fogoCHwKVqPQ',
+    // Cloudflare Turnstile SITE key (public). The SECRET key goes into Supabase only.
+    TURNSTILE_SITE_KEY: ''
 };

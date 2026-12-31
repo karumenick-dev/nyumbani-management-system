@@ -4,6 +4,7 @@ import { rosterReport, arrearsReport, defectsReport, downloadPdf, downloadExcel,
 import { openTenantForm, closeTenantForm, setupTenantForm } from './tenant-form.js';
 import { openDefectForm, closeDefectForm, setupDefectForm } from './defect-form.js';
 import { getTenants, removeTenant, getDefects, removeDefect, getSession, signIn, signOut, getUnitCount } from './api.js';
+import { showCaptcha, captchaMissing, captchaToken, resetCaptcha } from './captcha.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
     console.log("Nyumbani Management System initialized.");
@@ -32,6 +33,7 @@ function showLogin(message = '') {
     document.querySelector('.app-container').hidden = true;
     document.getElementById('login-screen').hidden = false;
     document.getElementById('login-error').textContent = message;
+    showCaptcha();
 }
 
 // After signing in, a new owner is first asked how many units they have
@@ -65,8 +67,14 @@ function setupLogin() {
         event.preventDefault();
         const errorBox = document.getElementById('login-error');
         errorBox.textContent = '';
+        if (captchaMissing()) {
+            errorBox.textContent = 'Please complete the CAPTCHA check first.';
+            return;
+        }
         try {
-            await signIn(document.getElementById('login-email').value.trim(), document.getElementById('login-password').value);
+            const token = captchaToken();
+            await signIn(document.getElementById('login-email').value.trim(), document.getElementById('login-password').value, token)
+                .finally(resetCaptcha);
             form.reset();
             await showApp();
         } catch (error) {

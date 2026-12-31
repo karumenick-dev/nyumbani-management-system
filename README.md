@@ -15,6 +15,8 @@ https://karumenick-dev.github.io/nyumbani-management-system/
 
 * Any Size of Property: Owners choose how many units they have (up to 500) when they first sign in, and can change it later.
 
+* CAPTCHA: Cloudflare Turnstile on the sign-in form, checked by Supabase, to keep bots out.
+
 * Dark Mode: A button in the header switches between light and dark, and the choice is remembered.
 
 * Defect Form: Report and update defects on a single form, choosing from occupied units.
@@ -53,6 +55,7 @@ You need Node.js 22.12 or newer to run the tests.
 2. Create a Supabase project, then run `setup.sql` in its SQL Editor.
 3. Under Authentication, add your user and turn off new sign-ups.
 4. Put your project URL and publishable key in `config.js`.
+   For the CAPTCHA, create a Cloudflare Turnstile widget, put its **site key** in `config.js`, and paste its **secret key** into Supabase under Authentication → Attack Protection. Never put the secret key in the code.
 5. Open `index.html` with the VS Code Live Server extension. Opening the file directly will not work, because the app uses JavaScript modules.
 
 ## Running the tests

@@ -23,8 +23,9 @@ export async function getSession() {
     return data.session;
 }
 
-export async function signIn(email, password) {
-    const { error } = await db().auth.signInWithPassword({ email, password });
+export async function signIn(email, password, captchaToken) {
+    const options = captchaToken ? { captchaToken } : undefined;
+    const { error } = await db().auth.signInWithPassword({ email, password, options });
     if (error) throw error;
 }
 
