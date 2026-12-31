@@ -7,19 +7,20 @@ import { JSDOM } from 'jsdom';
 
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 
-let db, requests, answers, alerts, signedIn, offline, account, config, turnstile, sentToken;
+let db, requests, answers, alerts, signedIn, offline, account, config, turnstile, sentToken, resetRequest;
 
 // main.js registers one start-up handler when imported; capture it so each test can run it on a fresh page
 let start;
 globalThis.document = { addEventListener: (event, handler) => { start = handler; } };
 await import('./main.js');
+const { nextDueDate } = await import('./rent.js');
 const { arrearsReport, arrearsCsv, defectsReport } = await import('./reports.js');
 
 beforeEach(() => {
     db = {
         tenants: [
-            { id: '1', unit: '01', name: 'Asha', phone: '0700000001', rentDueDate: 'Nov 30, 2026', status: 'Paid' },
-            { id: '2', unit: '02', name: 'Brian', phone: '0700000002', rentDueDate: 'Nov 30, 2026', status: 'Overdue' },
+            { id: '1', unit: '01', name: 'Asha', phone: '0700000001', rentDueDate: 'Nov 30, 2099', status: 'Paid' },
+            { id: '2', unit: '02', name: 'Brian', phone: '0700000002', rentDueDate: 'Nov 30, 2099', status: 'Overdue' },
         ],
         defects: [{ id: '1', unit: '01', description: 'Leaking tap', status: 'IN PROGRESS' }],
     };
@@ -32,6 +33,7 @@ beforeEach(() => {
     config = {};
     turnstile = undefined;
     sentToken = undefined;
+    resetRequest = undefined;
 });
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 20));
@@ -71,14 +73,15 @@ const fakeSupabase = {
                 return { error: null };
             },
             signOut: async () => { signedIn = false; },
+            resetPasswordForEmail: async (email, options) => { resetRequest = { email, ...options }; return { error: null }; },
             getUser: async () => ({ data: { user: { user_metadata: account } }, error: null }),
-            updateUser: async ({ data }) => { Object.assign(account, data); return { error: null }; },
+            updateUser: async ({ data, password }) => { Object.assign(account, data, password && { password }); return { error: null }; },
         },
     }),
 };
 
-async function startApp() {
-    const { window } = new JSDOM(html);
+async function startApp(hash = '') {
+    const { window } = new JSDOM(html, { url: `https://app.test/${hash}` });
     // jsdom has no innerText, so map it to textContent
     Object.defineProperty(window.HTMLElement.prototype, 'innerText', { get() { return this.textContent; } });
     window.supabase = fakeSupabase;
@@ -122,7 +125,7 @@ const fill = values => Object.entries(values).forEach(([name, value]) => {
     input.value = value;
     input.dispatchEvent(new window.Event('change'));
 });
-const newTenant = { firstName: 'Carol', lastName: 'Wanjiru', phone: '0700000003', unit: '03', rentDueDate: '2026-12-05' };
+const newTenant = { firstName: 'Carol', lastName: 'Wanjiru', phone: '0700000003', unit: '03', rentDueDate: '2099-12-05' };
 
 test('adds a tenant from the form, Overdue unless marked Paid', async () => {
     await startApp();
@@ -132,7 +135,7 @@ test('adds a tenant from the form, Overdue unless marked Paid', async () => {
     await click($('#form-save'));
     assert.equal(requests[0].body.name, 'Carol Wanjiru');
     assert.equal(requests[0].body.status, 'Overdue');
-    assert.equal(requests[0].body.rentDueDate, 'December 5, 2026');
+    assert.equal(requests[0].body.rentDueDate, 'December 5, 2099');
     assert.equal($('#tenant-form-view').hidden, true);
 });
 
@@ -166,7 +169,7 @@ test('editing fills in the form and saves the changes', async () => {
     await click($('.btn-edit'));
     assert.equal(text('#form-title'), 'Edit Tenant');
     assert.equal($('#tenant-form').elements.firstName.value, 'Asha');
-    assert.equal($('#tenant-form').elements.rentDueDate.value, '2026-11-30');
+    assert.equal($('#tenant-form').elements.rentDueDate.value, '2099-11-30');
     fill({ lastName: 'Otieno', unit: '05' });
     await click($('#form-save'));
     assert.equal(requests[0].body.name, 'Asha Otieno');
@@ -259,7 +262,7 @@ test('the accounts statement lists payments and arrears', () => {
     assert.equal(report.sections[1].rows.length, 1);
     const csv = arrearsCsv(report);
     assert.match(csv, /"Payment","2026-12-01","","01","Asha","25000","Bank","'=1\+1"/);
-    assert.match(csv, /"Arrears","Nov 30, 2026","","02","Brian","25000"/);
+    assert.match(csv, /"Arrears","Nov 30, 2099","","02","Brian","25000"/);
 });
 
 test('the defects statement keeps the history of fixed defects', () => {
@@ -415,6 +418,9 @@ test('the theme button switches between light and dark and remembers the choice'
     assert.equal(window.document.documentElement.dataset.theme, 'dark');
     assert.equal(window.localStorage.getItem('theme'), 'dark');
     assert.equal(button.textContent, 'Light mode');
+    window.resetTheme();
+    assert.equal(window.document.documentElement.dataset.theme, 'light');
+    assert.equal(window.localStorage.getItem('theme'), null);
 });
 test('sign-in waits for the CAPTCHA and sends its token', async () => {
     signedIn = false;
@@ -437,4 +443,45 @@ test('sign-in waits for the CAPTCHA and sends its token', async () => {
     assert.equal(sentToken, 'token-123');
     assert.equal(signedIn, true);
     assert.equal(resets, 1);
+});
+test('a Paid tenant becomes Overdue once the due date has passed', async () => {
+    db.tenants[0].rentDueDate = 'January 5, 2020';
+    await startApp();
+    assert.match(text('#rent-collected-value'), /KSH 0/);
+    assert.match(text('#pending-arrears-value'), /50,000/);
+});
+
+test('recording a payment moves the due date on one month', async () => {
+    db.tenants[1].rentDueDate = 'January 31, 2099';
+    await startApp();
+    await openView(1);
+    await click($('.btn-edit'));
+    fill({ status: 'Paid' });
+    await click($('#form-save'));
+    assert.equal(db.tenants[1].rentDueDate, 'February 28, 2099');
+    assert.equal(db.tenants[1].payments[0].dueDay, 31);
+    assert.equal(nextDueDate('February 28, 2099', 31).date, 'March 31, 2099');
+    assert.equal(nextDueDate('December 15, 2099').date, 'January 15, 2100');
+});
+
+test('Forgot password asks for an email, then sends a link back to the app', async () => {
+    signedIn = false;
+    await startApp();
+    await click($('#forgot-password'));
+    assert.equal(resetRequest, undefined);
+    $('#login-email').value = 'owner@example.com';
+    await click($('#forgot-password'));
+    assert.equal(resetRequest.email, 'owner@example.com');
+    assert.equal(resetRequest.redirectTo, 'https://app.test/');
+});
+
+test('the reset link opens the new password screen and saves the password', async () => {
+    await startApp('#access_token=x&type=recovery');
+    assert.equal($('#password-screen').hidden, false);
+    assert.equal($('.app-container').hidden, true);
+    $('#new-password').value = 'a-new-password';
+    $('#confirm-password').value = 'a-new-password';
+    await click($('#password-form button[type="submit"]'));
+    assert.equal(account.password, 'a-new-password');
+    assert.equal($('.app-container').hidden, false);
 });
