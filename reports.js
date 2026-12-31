@@ -6,6 +6,10 @@ export const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD
 const isOverdue = t => (t.status || '').toLowerCase() !== 'paid';
 const isFixed = d => (d.status || '').toLowerCase() === 'fixed';
 const byUnit = (a, b) => (parseInt(a.unit, 10) || 0) - (parseInt(b.unit, 10) || 0);
+// "2027-01" -> "January 2027"; older payments have no month recorded
+export const monthName = month => month
+    ? new Date(`${month}-01T00:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+    : '';
 const money = n => `KSh ${Number(n).toLocaleString('en-KE')}`;
 
 export function rosterReport(tenants) {
@@ -34,8 +38,8 @@ export function arrearsReport(tenants) {
         sections: [
             {
                 title: 'Payments received',
-                head: ['Date', 'Unit', 'Tenant', 'Amount (KSh)', 'Method', 'Reference'],
-                rows: payments.map(p => [p.date, p.unit, p.tenant, p.amount, p.method, p.reference]),
+                head: ['Date', 'Month paid for', 'Unit', 'Tenant', 'Amount (KSh)', 'Method', 'Reference'],
+                rows: payments.map(p => [p.date, monthName(p.month), p.unit, p.tenant, p.amount, p.method, p.reference]),
             },
             {
                 title: 'Arrears',
@@ -68,9 +72,9 @@ export function defectsReport(defects, tenants) {
 export function arrearsCsv(report) {
     const [payments, arrears] = report.sections;
     const rows = [
-        ['Record', 'Date / due date', 'Unit', 'Tenant', 'Amount (KSh)', 'Method', 'Reference'],
+        ['Record', 'Date / due date', 'Month paid for', 'Unit', 'Tenant', 'Amount (KSh)', 'Method', 'Reference'],
         ...payments.rows.map(r => ['Payment', ...r]),
-        ...arrears.rows.map(([unit, tenant, , due, amount]) => ['Arrears', due, unit, tenant, amount, '', '']),
+        ...arrears.rows.map(([unit, tenant, , due, amount]) => ['Arrears', due, '', unit, tenant, amount, '', '']),
     ];
     const cell = value => {
         let text = String(value ?? '');
