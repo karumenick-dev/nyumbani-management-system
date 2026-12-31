@@ -32,6 +32,18 @@ export async function signOut() {
     await db().auth.signOut();
 }
 
+// The number of units is kept on the owner's account. null means it has not been chosen yet.
+export async function getUnitCount() {
+    const { data, error } = await db().auth.getUser();
+    if (error) throw error;
+    return Number(data.user.user_metadata?.totalUnits) || null;
+}
+
+export async function saveUnitCount(totalUnits) {
+    const { error } = await db().auth.updateUser({ data: { totalUnits } });
+    if (error) throw error;
+}
+
 const list = table => run(db().from(table).select('*').order('id'));
 const add = (table, row) => run(db().from(table).insert(row));
 // .single() makes an update that changes nothing count as a failure
