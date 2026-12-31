@@ -16,7 +16,19 @@
             <label>Password <input type="password" id="login-password" autocomplete="current-password" required></label>
             <div id="captcha-box"></div>
             <button type="submit" class="btn-primary">Sign in</button>
+            <button type="button" id="forgot-password" class="link-button">Forgot password?</button>
             <p id="login-error" class="login-error" role="alert"></p>
+        </form>
+    </main>
+
+    <main id="password-screen" class="login-screen" hidden>
+        <form id="password-form" class="login-card">
+            <h1>Choose a new password</h1>
+            <label>New password <input type="password" id="new-password" autocomplete="new-password" minlength="8" required></label>
+            <label>Type it again <input type="password" id="confirm-password" autocomplete="new-password" minlength="8" required></label>
+            <button type="submit" class="btn-primary">Save password</button>
+            <button type="button" id="password-cancel" class="link-button">Cancel</button>
+            <p id="password-error" class="login-error" role="alert"></p>
         </form>
     </main>
 
@@ -128,7 +140,7 @@
                         <label class="field"><span>Email</span><input type="email" name="email" ></label>
                         <label class="field"><span>Unit Number *</span><select name="unit" required></select></label>
                         <label class="field"><span>Monthly Rent (KSh) *</span><input type="number" name="monthlyRent" required min="1" step="any"></label>
-                        <label class="field"><span>Rent Due Date</span><input type="date" name="rentDueDate" ></label>
+                        <label class="field"><span>Next Rent Due Date</span><input type="date" name="rentDueDate" ></label>
                         <label class="field"><span>Rent Status *</span><select name="status"><option>Overdue</option><option>Paid</option></select></label>
                     </div>
                     <div id="payment-history" hidden>
