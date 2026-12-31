@@ -398,3 +398,16 @@ test('the number of units can be changed, but not below the units in use', async
     await saveUnits('120');
     assert.equal(text('#total-units-count'), '2/120');
 });
+
+test('the theme button switches between light and dark and remembers the choice', async () => {
+    const script = readFileSync(new URL('./theme.js', import.meta.url), 'utf8');
+    const { window } = new JSDOM(html, { url: 'https://app.test/', runScripts: 'outside-only' });
+    window.eval(script);
+    await new Promise(resolve => window.document.addEventListener('DOMContentLoaded', resolve));
+    const button = window.document.getElementById('theme-btn');
+    assert.equal(window.document.documentElement.dataset.theme, 'light');
+    button.click();
+    assert.equal(window.document.documentElement.dataset.theme, 'dark');
+    assert.equal(window.localStorage.getItem('theme'), 'dark');
+    assert.equal(button.textContent, 'Light mode');
+});
