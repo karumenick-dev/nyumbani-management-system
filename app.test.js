@@ -251,8 +251,8 @@ test('the accounts statement lists payments and arrears', () => {
     assert.equal(report.sections[0].rows.length, 1);
     assert.equal(report.sections[1].rows.length, 1);
     const csv = arrearsCsv(report);
-    assert.match(csv, /"Payment","2026-12-01","01","Asha","25000","Bank","'=1\+1"/);
-    assert.match(csv, /"Arrears","Nov 30, 2026","02","Brian","25000"/);
+    assert.match(csv, /"Payment","2026-12-01","","01","Asha","25000","Bank","'=1\+1"/);
+    assert.match(csv, /"Arrears","Nov 30, 2026","","02","Brian","25000"/);
 });
 
 test('the defects statement keeps the history of fixed defects', () => {
@@ -292,4 +292,50 @@ test('signing in shows the data and signing out clears it', async () => {
     await click($('#sign-out-btn'));
     assert.equal($('.app-container').hidden, true);
     assert.equal(text('#tenant-table-body'), '');
+});
+const paidTenant = () => {
+    db.tenants[0].payments = [
+        { date: '2026-12-01', month: '2026-12', amount: 25000, method: 'Cash', reference: '' },
+        { date: '2026-12-02', month: '2026-12', amount: 25000, method: 'Bank', reference: 'B1' },
+    ];
+};
+
+test('a wrong payment can be removed from the history', async () => {
+    paidTenant();
+    await startApp();
+    await click($('.btn-edit'));
+    assert.equal(document.querySelectorAll('#history-rows tr').length, 2);
+    await click($('#history-rows .btn-delete'));
+    assert.equal(requests.length, 0); // nothing changes until Save
+    await click($('#form-save'));
+    assert.deepEqual(db.tenants[0].payments.map(p => p.method), ['Bank']);
+});
+
+test('records another month for a tenant who is already Paid', async () => {
+    paidTenant();
+    await startApp();
+    await click($('.btn-edit'));
+    assert.equal($('#payment-fields').hidden, true);
+    await click($('#add-payment'));
+    fill({ month: '2027-01' });
+    assert.equal(text('#month-warning'), '');
+    await click($('#form-save'));
+    assert.equal(db.tenants[0].payments.length, 3);
+    assert.equal(db.tenants[0].payments[2].month, '2027-01');
+});
+
+test('warns before recording a month that is already paid', async () => {
+    paidTenant();
+    await startApp();
+    await click($('.btn-edit'));
+    await click($('#add-payment'));
+    fill({ month: '2026-12' });
+    assert.match(text('#month-warning'), /December 2026 already has a payment/);
+    globalThis.confirm = () => false;
+    await click($('#form-save'));
+    assert.equal(requests.length, 0);
+    assert.equal($('#tenant-form-view').hidden, false);
+    globalThis.confirm = () => true;
+    await click($('#form-save'));
+    assert.equal(db.tenants[0].payments.length, 3);
 });
