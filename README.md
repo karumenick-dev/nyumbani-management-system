@@ -15,7 +15,7 @@ https://karumenick-dev.github.io/nyumbani-management-system/
 
 * Defect Form: Report and update defects on a single form, choosing from occupied units.
 
-* Tenant Form: Add and edit tenants on a single form, with each unit's own monthly rent.
+* Tenant Form: Add and edit tenants on a single form, with each unit's own monthly rent. The unit list offers only empty units.
 
 * Statements: Download the tenant roster and defect history as PDF, and rent payments and arrears as PDF, Excel or CSV.
 
