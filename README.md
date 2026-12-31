@@ -11,6 +11,8 @@ https://karumenick-dev.github.io/nyumbani-management-system/
 
 * Input Validation & State Feedback: Checks on unit numbers, names and statuses, with error messages when a request fails.
 
+* Payment History: See each tenant's payments by month, remove a wrong entry, and get a warning if a month is already paid.
+
 * Defect Form: Report and update defects on a single form, choosing from occupied units.
 
 * Tenant Form: Add and edit tenants on a single form, with each unit's own monthly rent.
