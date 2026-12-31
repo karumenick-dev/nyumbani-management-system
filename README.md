@@ -15,6 +15,8 @@ https://karumenick-dev.github.io/nyumbani-management-system/
 
 * Any Size of Property: Owners choose how many units they have (up to 500) when they first sign in, and can change it later.
 
+* Dark Mode: A button in the header switches between light and dark, and the choice is remembered.
+
 * Defect Form: Report and update defects on a single form, choosing from occupied units.
 
 * Tenant Form: Add and edit tenants on a single form, with each unit's own monthly rent. The unit list offers only empty units.
