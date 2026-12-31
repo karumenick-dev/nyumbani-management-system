@@ -407,8 +407,20 @@ fieldset.form-grid legend { font-weight: 700; padding: 22px 0 16px; }
 #add-payment { margin-top: 18px; }
 #add-payment[hidden] { display: none; }
 .field input[type="month"] { min-width: 0; }
-/* Sign out sits in the red banner: under the menu on small screens, far right on wide ones */
-#sign-out-btn { margin-top: 12px; }
+/* Sign out: same look as the menu pills, smaller text */
+#sign-out-btn {
+    margin-top: 12px;
+    background: #000000;
+    color: #ffffff;
+    border: none;
+    border-radius: 25px;
+    padding: 10px 16px;
+    font-family: inherit;
+    font-size: 16px;
+    font-weight: 400;
+    transition: all var(--transition-speed);
+}
+#sign-out-btn:hover { background: #ffffff; color: #000000; }
 @media (min-width: 1100px) {
     .sidebar { position: relative; }
     #sign-out-btn { position: absolute; right: 40px; bottom: 24px; margin: 0; }
