@@ -140,7 +140,6 @@ test('records the payment and the rent for a tenant added as Paid', async () => 
 
 for (const [label, changes, expected] of [
     ['a blank name', { firstName: '  ' }, /marked \*/],
-    ['a unit already taken', { unit: '02' }, /already occupied/],
     ['a part payment', { status: 'Paid', amount: '100' }, /Part payments/],
 ]) {
     test(`rejects ${label} in the tenant form`, async () => {
@@ -338,4 +337,31 @@ test('warns before recording a month that is already paid', async () => {
     globalThis.confirm = () => true;
     await click($('#form-save'));
     assert.equal(db.tenants[0].payments.length, 3);
+});
+const unitChoices = () => [...$('#tenant-form').elements.unit.options].map(o => o.value).filter(Boolean);
+
+test('only empty units are offered for a new tenant', async () => {
+    await startApp();
+    await click($('#add-tenant-btn'));
+    assert.equal(unitChoices().length, 14);
+    assert.deepEqual(unitChoices().slice(0, 2), ['03', '04']);
+});
+
+test('a tenant keeps their own unit in the list, written in two digits', async () => {
+    db.tenants[0].unit = '4';
+    await startApp();
+    await click([...document.querySelectorAll('.btn-edit')].find(b => b.dataset.id === '1'));
+    const unit = $('#tenant-form').elements.unit;
+    assert.ok(unitChoices().includes(unit.value));
+    assert.equal(unit.value, '04');
+});
+
+test('will not save a unit that was taken while the form was open', async () => {
+    await startApp();
+    await click($('#add-tenant-btn'));
+    fill(newTenant);
+    db.tenants.push({ id: '7', unit: '03', name: 'Dan K', status: 'Paid' });
+    await click($('#form-save'));
+    assert.match(text('#form-error'), /already occupied/);
+    assert.equal(requests.length, 0);
 });
