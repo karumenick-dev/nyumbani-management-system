@@ -1,0 +1,24 @@
+// Monthly rent cycle. "Rent due date" is the next date on which the tenant has to pay.
+import { today } from './reports.js';
+
+export const formatDate = date => date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+
+// A Paid tenant becomes Overdue the day after the due date. Wording such as "Pending" is left alone.
+export function applyMonthlyReset(tenant) {
+    const due = new Date(tenant.rentDueDate);
+    const passed = !Number.isNaN(due.getTime()) && due.toLocaleDateString('en-CA') < today();
+    return tenant.status === 'Paid' && passed ? { ...tenant, status: 'Overdue' } : tenant;
+}
+
+const daysIn = (year, month) => new Date(year, month + 1, 0).getDate();
+
+// One month after the due date. usualDay brings "31st" back after a short month has cut it to the 28th or 30th.
+export function nextDueDate(text, usualDay = 0) {
+    const due = new Date(text);
+    if (Number.isNaN(due.getTime())) return null;
+    const year = due.getFullYear();
+    const month = due.getMonth();
+    const cutShort = due.getDate() === daysIn(year, month) && usualDay > due.getDate();
+    const day = cutShort ? usualDay : due.getDate();
+    return { date: formatDate(new Date(year, month + 1, Math.min(day, daysIn(year, month + 1)))), day };
+}
