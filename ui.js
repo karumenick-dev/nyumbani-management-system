@@ -1,5 +1,6 @@
 export const RENT_PER_UNIT = 25000; // used when a tenant has no rent of their own
 
+export const TOTAL_UNITS = 16;
 export const rentOf = tenant => Number(tenant.monthlyRent) || RENT_PER_UNIT;
 const totalRent = tenants => tenants.reduce((sum, t) => sum + rentOf(t), 0);
 
@@ -152,7 +153,7 @@ export function updateDashboardStats(tenants, defects = []) {
     const totalUnitsElement = document.getElementById('total-units-count');
     if (totalUnitsElement) {
         const occupiedCount = safeTenants.length;
-        totalUnitsElement.textContent = `${occupiedCount}/16`;
+        totalUnitsElement.textContent = `${occupiedCount}/${TOTAL_UNITS}`;
     }
 
 
