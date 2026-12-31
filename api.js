@@ -1,4 +1,6 @@
 // All reading and writing of data goes through Supabase.
+import { applyMonthlyReset } from './rent.js';
+
 let client;
 
 function db() {
@@ -29,6 +31,18 @@ export async function signIn(email, password, captchaToken) {
     if (error) throw error;
 }
 
+// Emails a link that brings the owner back here to choose a new password
+export async function sendPasswordReset(email, captchaToken) {
+    const redirectTo = window.location.origin + window.location.pathname;
+    const { error } = await db().auth.resetPasswordForEmail(email, { redirectTo, captchaToken: captchaToken || undefined });
+    if (error) throw error;
+}
+
+export async function updatePassword(password) {
+    const { error } = await db().auth.updateUser({ password });
+    if (error) throw error;
+}
+
 export async function signOut() {
     await db().auth.signOut();
 }
@@ -51,7 +65,8 @@ const add = (table, row) => run(db().from(table).insert(row));
 const update = (table, id, row) => run(db().from(table).update(changesOnly(row)).eq('id', id).select().single());
 const remove = (table, id) => run(db().from(table).delete().eq('id', id));
 
-export const getTenants = () => list('tenants');
+// Every screen and statement reads tenants through here, so the monthly reset applies everywhere
+export const getTenants = async () => (await list('tenants')).map(applyMonthlyReset);
 export const addTenant = tenant => add('tenants', tenant);
 export const updateTenant = (id, tenant) => update('tenants', id, tenant);
 export const removeTenant = id => remove('tenants', id);
