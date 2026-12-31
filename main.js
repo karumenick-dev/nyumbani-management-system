@@ -3,7 +3,7 @@ import { openUnitsScreen, closeUnitsScreen, setupUnitsScreen } from './units.js'
 import { rosterReport, arrearsReport, defectsReport, downloadPdf, downloadExcel, downloadCsv } from './reports.js';
 import { openTenantForm, closeTenantForm, setupTenantForm } from './tenant-form.js';
 import { openDefectForm, closeDefectForm, setupDefectForm } from './defect-form.js';
-import { getTenants, removeTenant, getDefects, removeDefect, getSession, signIn, signOut, getUnitCount } from './api.js';
+import { getTenants, removeTenant, getDefects, removeDefect, getSession, signIn, signOut, getUnitCount, sendPasswordReset, updatePassword } from './api.js';
 import { showCaptcha, captchaMissing, captchaToken, resetCaptcha } from './captcha.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -16,9 +16,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     setupDefectForm(refreshDefects);
     setupUnitsScreen(showDashboard);
 
+    // A password reset email links back here with details after the "#".
+    // Read them before Supabase starts, because it removes them.
+    const link = new URLSearchParams(window.location.hash.slice(1));
+
     try {
-        if (await getSession()) await showApp();
-        else showLogin();
+        if (await getSession()) {
+            if (link.get('type') === 'recovery') showNewPassword();
+            else await showApp();
+        } else {
+            showLogin(link.get('error') ? 'That reset link has expired or was already used. Request a new one.' : '');
+        }
     } catch (error) {
         console.error("Failed to start:", error);
         showLogin("Could not reach the database. Check the settings in config.js and your connection.");
@@ -29,11 +37,18 @@ function showLogin(message = '') {
     closeTenantForm();
     closeDefectForm();
     closeUnitsScreen();
+    window.resetTheme?.();
+    document.getElementById('password-screen').hidden = true;
     document.getElementById('tenant-table-body').innerHTML = '';
     document.querySelector('.app-container').hidden = true;
     document.getElementById('login-screen').hidden = false;
     document.getElementById('login-error').textContent = message;
     showCaptcha();
+}
+
+function showNewPassword() {
+    document.getElementById('login-screen').hidden = true;
+    document.getElementById('password-screen').hidden = false;
 }
 
 // After signing in, a new owner is first asked how many units they have
@@ -86,7 +101,47 @@ function setupLogin() {
         await signOut();
         showLogin();
     };
+    document.getElementById('forgot-password').addEventListener('click', async () => {
+        const message = document.getElementById('login-error');
+        const email = document.getElementById('login-email').value.trim();
+        if (!email) {
+            message.textContent = 'Type your email above, then click "Forgot password?" again.';
+            return;
+        }
+        if (captchaMissing()) {
+            message.textContent = 'Please complete the CAPTCHA check first.';
+            return;
+        }
+        message.textContent = 'Sending...';
+        try {
+            await sendPasswordReset(email, captchaToken()).finally(resetCaptcha);
+            message.textContent = 'If that email has an account, a reset link is on its way. Check your inbox and spam folder.';
+        } catch (error) {
+            message.textContent = error.message || 'Could not send the email. Try again later.';
+        }
+    });
+
+    document.getElementById('password-form').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const errorBox = document.getElementById('password-error');
+        const password = document.getElementById('new-password').value;
+        errorBox.textContent = '';
+        if (password.length < 8 || password !== document.getElementById('confirm-password').value) {
+            errorBox.textContent = 'Enter at least 8 characters, the same in both boxes.';
+            return;
+        }
+        try {
+            await updatePassword(password);
+            event.target.reset();
+            document.getElementById('password-screen').hidden = true;
+            await showApp();
+        } catch (error) {
+            errorBox.textContent = error.message || 'Could not save the password.';
+        }
+    });
+
     document.getElementById('sign-out-btn').addEventListener('click', leave);
+    document.getElementById('password-cancel').addEventListener('click', leave);
     document.getElementById('units-sign-out').addEventListener('click', leave);
 
     document.getElementById('change-units').addEventListener('click', async () => {
