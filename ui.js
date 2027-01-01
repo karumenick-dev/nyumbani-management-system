@@ -58,9 +58,9 @@ export function renderTenantTable(tenants) {
 
         row.innerHTML = `
             <td>${escapeHTML(tenant.unit)}</td>
-            <td>${escapeHTML(tenant.name)}</td>
+            <td class="nowrap">${escapeHTML(tenant.name)}</td>
             <td>${escapeHTML(tenant.phone)}</td>
-            <td>${escapeHTML(tenant.rentDueDate)}</td>
+            <td class="nowrap">${escapeHTML(tenant.rentDueDate)}</td>
             <td><span class="status-badge ${statusClass}">${escapeHTML(tenant.status)}${behind}</span></td>
             <td>
                 <button class="btn-edit" data-id="${tenant.id}">Edit</button>
@@ -139,7 +139,7 @@ export function renderDefectsTable(defects, tenants = []) {
         const row = document.createElement('tr');
         row.innerHTML = `
             <td>${escapeHTML(defect.unit.toString().replace(/unit/gi, '').trim())}</td>
-            <td>${escapeHTML(tenantName)}</td>
+            <td class="nowrap">${escapeHTML(tenantName)}</td>
             <td>${escapeHTML(contactDetails)}</td>
             <td>${escapeHTML(defectText)}</td>
             <td>

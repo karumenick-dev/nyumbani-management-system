@@ -475,3 +475,22 @@ fieldset.form-grid legend { font-weight: 700; padding: 22px 0 16px; }
 [data-theme="dark"] .form-note { color: #fbbf24; }
 [data-theme="dark"] .login-error { color: #fca5a5; }
 #captcha-box { text-align: center; }
+/* Phones and tablets */
+.tenant-table .btn-edit, .tenant-table .btn-delete { margin-block: 4px; }
+@media (max-width: 600px) {
+    .sidebar .logo { white-space: nowrap; font-size: clamp(22px, 8vw, 40px); }
+    .logo i { margin-right: 24px; margin-bottom: 0; }
+}
+/* Landscape phones and tablets: Light mode and Sign out share a line */
+@media (min-width: 601px) and (max-width: 1099px) {
+    .sidebar { flex-direction: row; flex-wrap: wrap; column-gap: 16px; }
+    .sidebar .logo, .sidebar .nav-links { flex-basis: 100%; justify-content: center; }
+    .table-container { overflow-x: auto; }
+    .tenant-table th, .tenant-table td { padding: 14px 8px; }
+    .tenant-table th { letter-spacing: 0; }
+    .main-workspace { padding-inline: 16px; }
+    .tenant-table .nowrap { white-space: nowrap; }
+    /* keep "KSH 25,000" on one line in the totals */
+    .metric-card { flex-wrap: wrap; }
+    .card-value { white-space: nowrap; }
+}
