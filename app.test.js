@@ -13,7 +13,7 @@ let db, requests, answers, alerts, signedIn, offline, account, config, turnstile
 let start;
 globalThis.document = { addEventListener: (event, handler) => { start = handler; } };
 await import('./main.js');
-const { nextDueDate } = await import('./rent.js');
+const { nextDueDate, passedDueDates } = await import('./rent.js');
 const { arrearsReport, arrearsCsv, defectsReport } = await import('./reports.js');
 
 beforeEach(() => {
@@ -152,6 +152,7 @@ test('records the payment and the rent for a tenant added as Paid', async () => 
 for (const [label, changes, expected] of [
     ['a blank name', { firstName: '  ' }, /marked \*/],
     ['a part payment', { status: 'Paid', amount: '100' }, /Part payments/],
+    ['one and a half months', { status: 'Paid', monthlyRent: '10000', amount: '15000' }, /multiple/],
 ]) {
     test(`rejects ${label} in the tenant form`, async () => {
         await startApp();
@@ -448,7 +449,9 @@ test('a Paid tenant becomes Overdue once the due date has passed', async () => {
     db.tenants[0].rentDueDate = 'January 5, 2020';
     await startApp();
     assert.match(text('#rent-collected-value'), /KSH 0/);
-    assert.match(text('#pending-arrears-value'), /50,000/);
+    // Asha now owes every month since 2020, and Brian owes one
+    const owed = (passedDueDates(db.tenants[0]) + 1) * 25000;
+    assert.equal(text('#pending-arrears-value'), `KSH ${owed.toLocaleString()}`);
 });
 
 test('recording a payment moves the due date on one month', async () => {
@@ -484,4 +487,32 @@ test('the reset link opens the new password screen and saves the password', asyn
     await click($('#password-form button[type="submit"]'));
     assert.equal(account.password, 'a-new-password');
     assert.equal($('.app-container').hidden, false);
+});
+// A date on the 1st, this many months before the current month (so it has always passed by the 2nd)
+const monthsAgo = count => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth() - count, 1)
+        .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+};
+
+test('arrears count every month missed', async () => {
+    db.tenants[1].rentDueDate = monthsAgo(3);
+    const months = passedDueDates(db.tenants[1]);
+    assert.ok(months >= 3);
+    await startApp();
+    assert.equal(text('#pending-arrears-value'), `KSH ${(months * 25000).toLocaleString()}`);
+    assert.match(text('#tenant-table-body'), new RegExp(`${months} months`));
+    const arrears = arrearsReport(db.tenants).sections[1].rows[0];
+    assert.deepEqual(arrears.slice(4), [months, months * 25000]);
+});
+
+test('paying several months at once records each month and moves the due date', async () => {
+    db.tenants[1].rentDueDate = 'November 5, 2099';
+    await startApp();
+    await openView(1);
+    await click($('.btn-edit'));
+    fill({ status: 'Paid', month: '2099-11', amount: '75000' });
+    await click($('#form-save'));
+    assert.deepEqual(db.tenants[1].payments.map(p => [p.month, p.amount]), [['2099-11', 25000], ['2099-12', 25000], ['2100-01', 25000]]);
+    assert.equal(db.tenants[1].rentDueDate, 'February 5, 2100');
 });

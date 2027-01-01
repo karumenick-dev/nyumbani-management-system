@@ -22,3 +22,21 @@ export function nextDueDate(text, usualDay = 0) {
     const day = cutShort ? usualDay : due.getDate();
     return { date: formatDate(new Date(year, month + 1, Math.min(day, daysIn(year, month + 1)))), day };
 }
+
+// How many due dates have gone by without payment
+export function passedDueDates(tenant) {
+    let text = tenant.rentDueDate;
+    let usualDay = tenant.payments?.at(-1)?.dueDay;
+    let count = 0;
+    while (count < 600) {
+        const due = new Date(text);
+        if (Number.isNaN(due.getTime()) || due.toLocaleDateString('en-CA') >= today()) break;
+        count++;
+        ({ date: text, day: usualDay } = nextDueDate(text, usualDay));
+    }
+    return count;
+}
+
+// An overdue tenant owes at least one month, even with no usable due date
+export const monthsOwed = tenant =>
+    (tenant.status || '').toLowerCase() === 'paid' ? 0 : Math.max(1, passedDueDates(tenant));

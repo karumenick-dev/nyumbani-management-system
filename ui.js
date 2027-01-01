@@ -1,3 +1,5 @@
+import { monthsOwed } from './rent.js';
+
 export const RENT_PER_UNIT = 25000; // used when a tenant has no rent of their own
 
 // Set from the owner's account after signing in
@@ -51,12 +53,15 @@ export function renderTenantTable(tenants) {
         const row = document.createElement('tr');
         const statusClass = tenant.status && tenant.status.toLowerCase() === 'paid' ? 'paid' : 'overdue';
 
+        const months = monthsOwed(tenant);
+        const behind = months > 1 ? ` · ${months} months` : '';
+
         row.innerHTML = `
             <td>${escapeHTML(tenant.unit)}</td>
             <td>${escapeHTML(tenant.name)}</td>
             <td>${escapeHTML(tenant.phone)}</td>
             <td>${escapeHTML(tenant.rentDueDate)}</td>
-            <td><span class="status-badge ${statusClass}">${escapeHTML(tenant.status)}</span></td>
+            <td><span class="status-badge ${statusClass}">${escapeHTML(tenant.status)}${behind}</span></td>
             <td>
                 <button class="btn-edit" data-id="${tenant.id}">Edit</button>
                 <button class="btn-delete" data-id="${tenant.id}">Delete</button>
@@ -164,7 +169,7 @@ export function updateDashboardStats(tenants, defects = []) {
     const rentCollected = totalRent(paidTenants);
 
     const overdueTenants = safeTenants.filter(t => t.status && t.status.toLowerCase() === 'overdue');
-    const pendingArrears = totalRent(overdueTenants);
+    const pendingArrears = overdueTenants.reduce((sum, t) => sum + rentOf(t) * monthsOwed(t), 0);
 
     const rentCollectedElement = document.getElementById('rent-collected-value');
     if (rentCollectedElement) {

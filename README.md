@@ -19,7 +19,7 @@ https://karumenick-dev.github.io/nyumbani-management-system/
 
 * Dark Mode: The app starts in light mode. A button in the header switches to dark until you next sign in.
 
-* Monthly Reset: A Paid tenant becomes Overdue the day after their due date. Recording a payment moves the due date on a month. Arrears count one month's rent per overdue tenant.
+* Monthly Reset: A Paid tenant becomes Overdue the day after their due date. Recording a payment moves the due date on a month. Arrears count every month missed since the due date, and paying several months at once records one entry per month.
 
 * Forgot Password: An emailed link lets an owner choose a new password. In Supabase, add the live site under Authentication → URL Configuration. Supabase's built-in email only reaches your own team (2 per hour), so set up custom SMTP for other owners.
 

@@ -1,5 +1,6 @@
 // Downloadable statements. Each report is built as plain data first, then written to PDF, Excel or CSV.
 import { rentOf, normalizeUnit, getTotalUnits } from './ui.js';
+import { monthsOwed } from './rent.js';
 
 export const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, local time
 
@@ -30,11 +31,12 @@ export function arrearsReport(tenants) {
     const payments = tenants
         .flatMap(t => (t.payments || []).map(p => ({ ...p, unit: t.unit, tenant: t.name })))
         .sort((a, b) => a.date.localeCompare(b.date) || byUnit(a, b));
+    const owed = t => rentOf(t) * monthsOwed(t);
     const received = payments.reduce((sum, p) => sum + p.amount, 0);
     return {
         name: 'rent-and-arrears',
         title: 'Rent & Arrears Statement',
-        summary: [`Payments recorded: ${money(received)}`, `Outstanding arrears: ${money(overdue.reduce((sum, t) => sum + rentOf(t), 0))}`],
+        summary: [`Payments recorded: ${money(received)}`, `Outstanding arrears: ${money(overdue.reduce((sum, t) => sum + owed(t), 0))}`],
         sections: [
             {
                 title: 'Payments received',
@@ -43,8 +45,8 @@ export function arrearsReport(tenants) {
             },
             {
                 title: 'Arrears',
-                head: ['Unit', 'Tenant', 'Phone', 'Rent due date', 'Amount owed (KSh)'],
-                rows: overdue.map(t => [t.unit, t.name, t.phone, t.rentDueDate, rentOf(t)]),
+                head: ['Unit', 'Tenant', 'Phone', 'Rent due date', 'Months owed', 'Amount owed (KSh)'],
+                rows: overdue.map(t => [t.unit, t.name, t.phone, t.rentDueDate, monthsOwed(t), owed(t)]),
             },
         ],
     };
@@ -72,9 +74,9 @@ export function defectsReport(defects, tenants) {
 export function arrearsCsv(report) {
     const [payments, arrears] = report.sections;
     const rows = [
-        ['Record', 'Date / due date', 'Month paid for', 'Unit', 'Tenant', 'Amount (KSh)', 'Method', 'Reference'],
-        ...payments.rows.map(r => ['Payment', ...r]),
-        ...arrears.rows.map(([unit, tenant, , due, amount]) => ['Arrears', due, '', unit, tenant, amount, '', '']),
+        ['Record', 'Date / due date', 'Month paid for', 'Unit', 'Tenant', 'Amount (KSh)', 'Method', 'Reference', 'Months owed'],
+        ...payments.rows.map(r => ['Payment', ...r, '']),
+        ...arrears.rows.map(([unit, tenant, , due, months, amount]) => ['Arrears', due, '', unit, tenant, amount, '', '', months]),
     ];
     const cell = value => {
         let text = String(value ?? '');

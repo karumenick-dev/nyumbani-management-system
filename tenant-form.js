@@ -2,7 +2,7 @@
 import { RENT_PER_UNIT, getTotalUnits, rentOf, normalizeUnit } from './ui.js';
 import { today, monthName } from './reports.js';
 import { getTenants, addTenant, updateTenant } from './api.js';
-import { formatDate, nextDueDate } from './rent.js';
+import { formatDate, nextDueDate, passedDueDates } from './rent.js';
 
 let editing = null; // the tenant being edited, or null when adding
 let history = []; // payments as they will be saved
@@ -32,11 +32,26 @@ function showPaymentFields() {
     $('payment-fields').disabled = !needed;
     $('add-payment').hidden = !(paid && alreadyPaid && !recordAnother);
     if (needed && !field('amount').value) field('amount').value = field('monthlyRent').value;
-    if (needed && !field('month').value) field('month').value = today().slice(0, 7);
+    // start with the oldest unpaid month
+    if (needed && !field('month').value) {
+        const behind = editing && passedDueDates(editing);
+        field('month').value = (behind ? new Date(editing.rentDueDate).toLocaleDateString('en-CA') : today()).slice(0, 7);
+    }
+    const months = editing ? passedDueDates(editing) : 0;
+    const rent = Number(field('monthlyRent').value);
+    $('arrears-note').textContent = needed && months > 1
+        ? `${months} months owed (KSh ${(months * rent).toLocaleString()}). To pay several at once, enter the total.`
+        : '';
     showMonthWarning();
 }
 
 const monthAlreadyPaid = month => history.some(p => p.month === month);
+
+// "2026-11" plus 2 -> "2027-01"
+function addMonths(month, count) {
+    const [year, number] = month.split('-').map(Number);
+    return new Date(year, number - 1 + count, 1).toLocaleDateString('en-CA').slice(0, 7);
+}
 
 function showMonthWarning() {
     const month = field('month').value;
@@ -161,18 +176,28 @@ async function save() {
         const month = value('month');
         if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('Choose the month being paid for.');
         const amount = Number(value('amount'));
-        if (!(amount >= monthlyRent)) throw new Error(`Enter at least KSh ${monthlyRent.toLocaleString()}. Part payments are not supported yet.`);
-        if (monthAlreadyPaid(month) && !confirm(`${monthName(month)} already has a payment for this tenant. Record another one?`)) return false;
-        const payment = { date: today(), month, amount, method: value('method'), reference: value('reference') };
-        // A payment moves the due date on a month, unless the owner typed a different date
-        if (editing && value('rentDueDate') === toPicker(editing.rentDueDate)) {
-            const next = nextDueDate(editing.rentDueDate, history.at(-1)?.dueDay);
+        const count = amount / monthlyRent;
+        if (!Number.isInteger(count) || count < 1 || count > 24) {
+            throw new Error(`Enter KSh ${monthlyRent.toLocaleString()} for one month, or a multiple of it for several. Part payments are not supported yet.`);
+        }
+        const months = Array.from({ length: count }, (_, i) => addMonths(month, i));
+        const repeated = months.find(monthAlreadyPaid);
+        if (repeated && !confirm(`${monthName(repeated)} already has a payment for this tenant. Record another one?`)) return false;
+
+        // A payment moves the due date on, unless the owner typed a different date
+        const moveDate = editing && value('rentDueDate') === toPicker(editing.rentDueDate);
+        let usualDay = history.at(-1)?.dueDay;
+
+        // One entry for each month paid for, so the history and statements stay accurate
+        tenant.payments = [...history, ...months.map(paidMonth => {
+            const payment = { date: today(), month: paidMonth, amount: monthlyRent, method: value('method'), reference: value('reference') };
+            const next = moveDate && nextDueDate(tenant.rentDueDate, usualDay);
             if (next) {
                 tenant.rentDueDate = next.date;
-                payment.dueDay = next.day;
+                usualDay = payment.dueDay = next.day;
             }
-        }
-        tenant.payments = [...history, payment];
+            return payment;
+        })];
     }
 
     if (editing) await updateTenant(editing.id, tenant);
