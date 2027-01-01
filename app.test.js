@@ -554,3 +554,24 @@ test('several months of a rent with cents can be paid at once', async () => {
     await click($('#form-save'));
     assert.equal(db.tenants[1].payments.length, 3);
 });
+test('demo mode only switches on with ?demo, and keeps changes in memory', async () => {
+    const script = readFileSync(new URL('./demo.js', import.meta.url), 'utf8');
+    const load = url => {
+        const { window } = new JSDOM(html, { url, runScripts: 'outside-only' });
+        window.structuredClone = structuredClone;
+        window.CONFIG = { SUPABASE_URL: 'real' };
+        window.eval(script);
+        return window;
+    };
+    assert.equal(load('https://app.test/').CONFIG.SUPABASE_URL, 'real');
+
+    const demo = load('https://app.test/?demo');
+    assert.equal(demo.CONFIG.SUPABASE_URL, '');
+    const client = demo.supabase.createClient();
+    const tenants = async () => (await client.from('tenants').select('*').order('id')).data;
+    assert.equal((await tenants()).length, 8);
+    await client.from('tenants').update({ name: 'Changed' }).eq('id', 1).select().single();
+    await client.from('tenants').delete().eq('id', 2);
+    await client.from('tenants').insert({ name: 'New', unit: '09' });
+    assert.deepEqual((await tenants()).map(t => t.name).filter(n => ['Changed', 'New', 'Baraka Mwangi'].includes(n)), ['Changed', 'New']);
+});

@@ -494,3 +494,7 @@ fieldset.form-grid legend { font-weight: 700; padding: 22px 0 16px; }
     .metric-card { flex-wrap: wrap; }
     .card-value { white-space: nowrap; }
 }
+/* Demo mode (?demo) */
+.demo-banner { display: none; }
+.demo .demo-banner { display: block; padding: 10px 16px; border-radius: 8px; background: #fef3c7; color: #78350f; text-align: center; font-weight: 600; }
+.demo #sign-out-btn { display: none; }

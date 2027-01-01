@@ -17,6 +17,8 @@ https://karumenick-dev.github.io/nyumbani-management-system/
 
 * CAPTCHA: Cloudflare Turnstile on the sign-in form, checked by Supabase, to keep bots out.
 
+* Demo: [Try it without signing in](https://karumenick-dev.github.io/nyumbani-management-system/?demo). It uses made-up data held in the browser and never touches the database.
+
 * Dark Mode: The app starts in light mode. A button in the header switches to dark until you next sign in.
 
 * Monthly Reset: A Paid tenant becomes Overdue the day after their due date. Recording a payment moves the due date on a month. Arrears count every month missed since the due date, and paying several months at once records one entry per month.
