@@ -12,15 +12,15 @@ export function applyMonthlyReset(tenant) {
 
 const daysIn = (year, month) => new Date(year, month + 1, 0).getDate();
 
-// One month after the due date. usualDay brings "31st" back after a short month has cut it to the 28th or 30th.
-export function nextDueDate(text, usualDay = 0) {
+// The due date moved on by one month (or back, with step -1). usualDay brings "31st" back after a short month has cut it to the 28th or 30th.
+export function nextDueDate(text, usualDay = 0, step = 1) {
     const due = new Date(text);
     if (Number.isNaN(due.getTime())) return null;
     const year = due.getFullYear();
     const month = due.getMonth();
     const cutShort = due.getDate() === daysIn(year, month) && usualDay > due.getDate();
     const day = cutShort ? usualDay : due.getDate();
-    return { date: formatDate(new Date(year, month + 1, Math.min(day, daysIn(year, month + 1)))), day };
+    return { date: formatDate(new Date(year, month + step, Math.min(day, daysIn(year, month + step)))), day };
 }
 
 // How many due dates have gone by without payment

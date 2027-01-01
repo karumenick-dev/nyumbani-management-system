@@ -516,3 +516,41 @@ test('paying several months at once records each month and moves the due date', 
     assert.deepEqual(db.tenants[1].payments.map(p => [p.month, p.amount]), [['2099-11', 25000], ['2099-12', 25000], ['2100-01', 25000]]);
     assert.equal(db.tenants[1].rentDueDate, 'February 5, 2100');
 });
+test('a tenant cannot be saved without a due date, or they would never become Overdue', async () => {
+    await startApp();
+    await click($('#add-tenant-btn'));
+    fill({ ...newTenant, rentDueDate: '' });
+    await click($('#form-save'));
+    assert.equal(requests.length, 0);
+    assert.match(text('#form-error'), /marked \*/);
+});
+
+test('removing a payment moves the due date back again', async () => {
+    db.tenants[0].rentDueDate = 'February 28, 2099';
+    db.tenants[0].payments = [{ date: '2099-01-30', month: '2099-01', amount: 25000, method: 'Cash', reference: '', dueDay: 31 }];
+    await startApp();
+    await click($('.btn-edit'));
+    await click($('#history-rows .btn-delete'));
+    await click($('#form-save'));
+    assert.equal(db.tenants[0].rentDueDate, 'January 31, 2099');
+    assert.equal(db.tenants[0].payments.length, 0);
+});
+
+test('an old form cannot overwrite a payment recorded somewhere else', async () => {
+    await startApp();
+    await click($('.btn-edit'));
+    db.tenants[0].payments = [{ date: '2099-01-01', month: '2099-01', amount: 25000, method: 'Cash' }];
+    await click($('#form-save'));
+    assert.match(text('#form-error'), /somewhere else/);
+    assert.equal(requests.length, 0);
+    assert.equal(db.tenants[0].payments.length, 1);
+});
+
+test('several months of a rent with cents can be paid at once', async () => {
+    await startApp();
+    await openView(1);
+    await click($('.btn-edit'));
+    fill({ monthlyRent: '1000.28', status: 'Paid', amount: '3000.84' });
+    await click($('#form-save'));
+    assert.equal(db.tenants[1].payments.length, 3);
+});

@@ -7,6 +7,7 @@ import { formatDate, nextDueDate, passedDueDates } from './rent.js';
 let editing = null; // the tenant being edited, or null when adding
 let history = []; // payments as they will be saved
 let recordAnother = false; // true when adding a payment for a tenant who is already Paid
+let dueBefore; // the saved due date, moved back for each payment removed
 let onSaved = () => {};
 
 const $ = id => document.getElementById(id);
@@ -19,7 +20,6 @@ function toPicker(text) {
 }
 
 function fromPicker(value) {
-    if (!value) return 'Pending';
     return formatDate(new Date(`${value}T00:00:00`));
 }
 
@@ -73,7 +73,13 @@ function showHistory() {
         remove.className = 'btn-delete';
         remove.textContent = 'Remove';
         remove.addEventListener('click', () => {
-            history.splice(index, 1);
+            const [removed] = history.splice(index, 1);
+            // if that payment moved the due date on, move it back
+            const earlier = removed.dueDay && nextDueDate(dueBefore, removed.dueDay, -1);
+            if (earlier) {
+                if (field('rentDueDate').value === toPicker(dueBefore)) field('rentDueDate').value = toPicker(earlier.date);
+                dueBefore = earlier.date;
+            }
             $('history-note').textContent = 'Removed when you save. If this month is now unpaid, set Rent Status to Overdue and correct the due date.';
             showHistory();
             showMonthWarning();
@@ -128,6 +134,7 @@ export async function openTenantForm(tenant = null) {
     field('lastName').required = !tenant || others.length > 0;
     listUnits(tenants);
     history = [...(tenant?.payments || [])];
+    dueBefore = tenant?.rentDueDate;
     recordAnother = false;
     $('history-note').textContent = '';
     showHistory();
@@ -150,10 +157,14 @@ async function save() {
     const monthlyRent = Number(value('monthlyRent'));
     const status = value('status');
 
-    if (!value('firstName') || (field('lastName').required && !value('lastName')) || !value('phone') || !unit) throw new Error('Fill in all the fields marked *.');
+    if (!value('firstName') || (field('lastName').required && !value('lastName')) || !value('phone') || !unit || !value('rentDueDate')) throw new Error('Fill in all the fields marked *.');
     if (!(monthlyRent > 0)) throw new Error('Monthly rent must be more than zero.');
 
     const tenants = await getTenants();
+    // saving over a newer copy would lose whatever was recorded there
+    if (editing && JSON.stringify(tenants.find(t => t.id === editing.id)) !== JSON.stringify(editing)) {
+        throw new Error('This tenant was changed or deleted somewhere else. Go back and open it again.');
+    }
     if (tenants.some(t => t.id !== editing?.id && normalizeUnit(t.unit) === normalizeUnit(unit))) {
         throw new Error(`Unit ${unit} is already occupied.`);
     }
@@ -167,8 +178,7 @@ async function save() {
         phone: value('phone'),
         secondPhone: value('secondPhone'),
         email: value('email'),
-        // keep wording such as "Pending" if the date picker was left alone
-        rentDueDate: !value('rentDueDate') && editing?.rentDueDate ? editing.rentDueDate : fromPicker(value('rentDueDate')),
+        rentDueDate: fromPicker(value('rentDueDate')),
         payments: history,
     };
 
@@ -176,8 +186,9 @@ async function save() {
         const month = value('month');
         if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('Choose the month being paid for.');
         const amount = Number(value('amount'));
-        const count = amount / monthlyRent;
-        if (!Number.isInteger(count) || count < 1 || count > 24) {
+        // rounding allows for cents: 3000.30 / 1000.10 is not exactly 3 to a computer
+        const count = Math.round(amount / monthlyRent);
+        if (Math.abs(count * monthlyRent - amount) > 0.001 || count < 1 || count > 24) {
             throw new Error(`Enter KSh ${monthlyRent.toLocaleString()} for one month, or a multiple of it for several. Part payments are not supported yet.`);
         }
         const months = Array.from({ length: count }, (_, i) => addMonths(month, i));
@@ -185,7 +196,7 @@ async function save() {
         if (repeated && !confirm(`${monthName(repeated)} already has a payment for this tenant. Record another one?`)) return false;
 
         // A payment moves the due date on, unless the owner typed a different date
-        const moveDate = editing && value('rentDueDate') === toPicker(editing.rentDueDate);
+        const moveDate = editing && value('rentDueDate') === toPicker(dueBefore);
         let usualDay = history.at(-1)?.dueDay;
 
         // One entry for each month paid for, so the history and statements stay accurate
