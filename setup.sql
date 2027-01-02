@@ -12,11 +12,13 @@ create table public.tenants (
     payments jsonb not null default '[]',
     email text,
     "secondPhone" text,
-    "monthlyRent" numeric(12,2) not null default 25000 check ("monthlyRent" > 0)
+    "monthlyRent" numeric(12,2) not null default 25000 check ("monthlyRent" > 0),
+    "movedOut" date,
+    "rentHistory" jsonb not null default '[]'
 );
 
--- One tenant per unit
-create unique index one_tenant_per_unit on public.tenants (user_id, lower(btrim(unit)));
+-- One current tenant per unit
+create unique index one_tenant_per_unit on public.tenants (user_id, lower(btrim(unit))) where "movedOut" is null;
 
 create table public.defects (
     id bigint generated always as identity primary key,
