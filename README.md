@@ -1,116 +1,184 @@
-## nyumbani-management-system
-Rent, arrears and residential defect tracker for a small block of units, built with plain JavaScript and a Supabase database, with an owner login.
+# Nyumbani Management System
 
-## Live demo link (GitHub Pages)
-https://karumenick-dev.github.io/nyumbani-management-system/
+Track tenants, rent, arrears, deposits and repairs for a residential property, from a phone or a computer.
 
-## Features list (bullet points)
-* Full CRUD Operations: Perform Create, Read, Update (`PUT`), and Delete actions on a Supabase database.
+## What you get
 
-* Responsive Design: Adaptable layout built with semantic HTML and a cohesive 3-color palette that scales across mobile, tablet, and desktop screens.
+- **Tenants:** add, edit, move out and restore. Former tenants keep their payment history and any debt.
+- **Rent:** monthly due dates, arrears for every month missed, part payments, and old rents kept after a rent change.
+- **Receipts:** a PDF receipt for any saved payment.
+- **Deposits:** record what is held, used for rent, deducted and refunded.
+- **SMS reminders** (optional, charged per message).
+- **Defects:** report repairs and follow them until fixed.
+- **Statements:** tenant roster and defects as PDF; rent and arrears as PDF, Excel or CSV.
+- **Sign-in:** email and password, CAPTCHA and "Forgot password".
+- **Also:** up to 500 units, dark mode, and a demo that needs no sign-in (add `?demo` to your address).
 
-* Input Validation & State Feedback: Checks on unit numbers, names and statuses, with error messages when a request fails.
+Amounts are shown in Kenya shillings (KSh), and the payment methods are M-Pesa, Bank, Cash and Deposit.
 
-* Payment History: See each tenant's payments by month, remove a wrong entry, and get a warning if a month is already paid.
+---
 
-* Any Size of Property: Owners choose how many units they have (up to 500) when they first sign in, and can change it later.
+# Setup guide
 
-* CAPTCHA: Cloudflare Turnstile on the sign-in form, checked by Supabase, to keep bots out.
+Follow the steps in order. Steps 1 to 6 are needed. Step 7 (SMS) is optional.
 
-* Demo: [Try it without signing in](https://karumenick-dev.github.io/nyumbani-management-system/?demo). It uses made-up data held in the browser and never touches the database.
+## Before you start
 
-* Former Tenants: "Move out" keeps a tenant's payments and any debt on record, and frees the unit. No rent falls due after the move-out date.
+Create accounts with:
 
-* Rent Changes: Months that fell due before a change keep the old rent.
+| Service | Used for |
+|---|---|
+| [GitHub](https://github.com) | Holding your copy of the site and publishing it |
+| [Supabase](https://supabase.com) | Your database and sign-in |
+| [Cloudflare](https://www.cloudflare.com) | The CAPTCHA (Turnstile) |
+| An email service, such as Gmail | Sending password reset emails |
 
-* Dark Mode: The app starts in light mode. A button in the header switches to dark until you next sign in.
+Each service has its own prices and limits. Check them before you rely on a free plan.
 
-* Monthly Reset: A Paid tenant becomes Overdue the day after their due date. Recording a payment moves the due date on a month. Arrears count every month missed since the due date, and paying several months at once records one entry per month.
+In this guide, replace `YOUR-USERNAME` with your GitHub username and `YOUR-REPO` with your repository name. Your site's address will be:
 
-* Forgot Password: An emailed link lets an owner choose a new password. In Supabase, add the live site under Authentication → URL Configuration. Supabase's built-in email only reaches your own team (2 per hour), so set up custom SMTP for other owners.
+```
+https://YOUR-USERNAME.github.io/YOUR-REPO/
+```
 
-* Defect Form: Report and update defects on a single form, choosing from occupied units.
+Menu names in these services change from time to time. If one differs, look for the closest match.
 
-* Tenant Form: Add and edit tenants on a single form, with each unit's own monthly rent. The unit list offers only empty units.
+## 1. Put the files on GitHub
 
-* Statements: Download the tenant roster and defect history as PDF, and rent payments and arrears as PDF, Excel or CSV.
+1. Create a new repository.
+2. Upload all the project files, keeping the folders as they are.
 
-* Modular JavaScript Architecture: Clean separation of DOM manipulation, network requests, and application logic using ES6 modules.
+## 2. Create your database
 
-* Automated Testing: Tests that run the app in a simulated browser with a fake backend, with at least 50% line coverage.
+1. In Supabase, create a new project. Keep the database password somewhere safe.
+2. Open **SQL Editor**, paste in all of `setup.sql` and click **Run**. You should see "Success. No rows returned".
 
-## Technologies used
-* HTML: Semantic markup for accessible, clean document structure without embedded script logic.
+Run `setup.sql` only. The `upgrade` files are for older copies.
 
-* CSS: Responsive web design using media queries, modern layout systems, and custom color properties.
+## 3. Create your sign-in
 
-* JavaScript: Modular scripting handling DOM interactions, form validation, and asynchronous HTTP calls to Supabase.
+In Supabase:
 
-* Supabase: Database and owner login. Row level security means each owner can only reach their own records.
+1. **Authentication → Users → Add user → Create new user.** Enter your email and a strong password, and tick **Auto Confirm User**.
+2. **Authentication → Sign In / Providers:**
+   - Turn **off** "Allow new users to sign up". This matters: anyone who can sign up could use your project.
+   - Turn **off** anonymous sign-ins.
+   - In the **Email** provider, set the minimum password length to 8.
 
-* Git & GitHub: Version control utilizing feature branches, pull requests, a Project Board, and continuous deployment via GitHub Pages.
+## 4. Connect the site to your services
 
-* Testing: Node.js's native test runner (`node --test`) with jsdom.
+1. In Cloudflare, open **Turnstile** and add a widget. Add `YOUR-USERNAME.github.io` as a hostname. Copy the **site key** and **secret key**.
+2. In Supabase, open **Authentication → Attack Protection**, enable CAPTCHA protection, choose **Turnstile** and paste the **secret key**.
+3. In Supabase, copy your **Project URL** and **publishable key** from the project settings (API keys).
+4. Open `config.js` and replace all three values with your own:
 
-## How to run it locally
-You need Node.js 22.12 or newer to run the tests.
+```js
+window.CONFIG = {
+    SUPABASE_URL: 'https://YOUR-PROJECT.supabase.co',
+    SUPABASE_KEY: 'sb_publishable_...',
+    TURNSTILE_SITE_KEY: 'your Turnstile SITE key'
+};
+```
 
-1. Clone the repository and open the folder:
+**Important:** only the publishable key and the site key belong in this file. Never put the Supabase secret or `service_role` key, or the Turnstile secret key, in any file.
 
-   ```bash
-   git clone https://github.com/karumenick-dev/nyumbani-management-system.git
-   cd nyumbani-management-system
-   ```
+5. In `index.html`, change the two addresses that begin `https://karumenick-dev.github.io/nyumbani-management-system/` (the `og:url` and `og:image` lines) to your own address. These control the preview shown when your link is shared.
 
-2. Create a Supabase project, then run `setup.sql` in its SQL Editor.
-3. Under Authentication, add your user and turn off new sign-ups.
-4. Put your project URL and publishable key in `config.js`.
-   For the CAPTCHA, create a Cloudflare Turnstile widget, put its **site key** in `config.js`, and paste its **secret key** into Supabase under Authentication → Attack Protection. Never put the secret key in the code.
-5. Open `index.html` with the VS Code Live Server extension. Opening the file directly will not work, because the app uses JavaScript modules.
+## 5. Publish the site
 
-## Running the tests
+1. Save your changes to GitHub.
+2. In your repository, open **Settings → Pages**. Under **Build and deployment**, choose **Deploy from a branch**, then **main** and **/ (root)**, and save.
+3. Wait a few minutes, then open your address.
+
+## 6. Set up password reset emails
+
+1. In Supabase, open **Authentication → URL Configuration**. Set **Site URL** to your site's address, and add the same address under **Redirect URLs**.
+2. Open **Authentication → Emails → SMTP Settings** and turn on custom SMTP. Without it, Supabase's built-in email only reaches your own team, a few times an hour.
+
+For Gmail:
+
+| Setting | Value |
+|---|---|
+| Sender email | your Gmail address |
+| Sender name | Nyumbani Admin |
+| Host | `smtp.gmail.com` |
+| Port | `465` |
+| Username | your Gmail address |
+| Password | a Google **App Password** (needs 2-Step Verification). Not your normal password. |
+
+3. On the sign-in page, type your email and click **Forgot password?** to check that the email arrives.
+
+## 7. SMS reminders (optional)
+
+**Send SMS** appears beside overdue tenants. It shows the message before sending, and allows one reminder per tenant per day. Until you complete this step, the button reports that SMS is not set up.
+
+Choose one service:
+
+- [Twilio](https://www.twilio.com) for tenants in most countries. A trial account cannot send your own message text, and some countries require you to register a sender first.
+- [Africa's Talking](https://africastalking.com) for tenants in African countries.
+
+Then:
+
+1. Create an account and get your keys.
+2. In Supabase, open **Edge Functions → Deploy a new function → Via Editor**. Name it `send-reminder`, replace the sample code with `supabase/functions/send-reminder/index.ts`, and deploy.
+3. In the function's settings, turn off **Verify JWT with legacy secret**. The function checks the sign-in itself.
+4. Under **Edge Functions → Secrets**, add the secrets for your service:
+
+| Service | Secrets |
+|---|---|
+| Twilio | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` (number, sender name or Messaging Service SID) |
+| Africa's Talking | `AT_USERNAME`, `AT_API_KEY`, and `AT_SENDER_ID` if you have a registered sender name |
+
+5. Outside Kenya, also add `DEFAULT_COUNTRY_CODE` (for example `44`).
+
+To test Africa's Talking without sending real messages, use the username `sandbox` with a sandbox key. Messages then appear only in their simulator.
+
+## Check that everything works
+
+- [ ] You can sign in, and the CAPTCHA appears.
+- [ ] You are asked how many units you have.
+- [ ] You can add a tenant and record a payment.
+- [ ] **Receipt** downloads a PDF.
+- [ ] **Move out**, then **Restore**, works.
+- [ ] The password reset email arrives.
+- [ ] Sign-ups are turned off in Supabase.
+
+---
+
+# Using the system
+
+**Rent.** A Paid tenant becomes Overdue the day after the due date. Use **Edit → Record a payment** and enter any amount. The oldest month is paid first, and what does not complete a month counts towards the next. Once there are part payments, only the newest payment can be removed.
+
+**Rent changes.** Months already due keep the old rent. If the old figure was a mistake, untick the box on the form.
+
+**Moving out.** **Move out** frees the unit and stops new rent falling due. Find the tenant under **Former tenants**.
+
+**Deposits.** Enter the deposit on the tenant's form. After move-out, record deductions and the refund date there. To use the deposit for unpaid rent, record a payment with the method **Deposit**.
+
+**Phone numbers.** For SMS, write numbers with `+` and the country code, such as `+254 712 345 678`.
+
+## Good to know
+
+- Each sign-in sees only its own records.
+- A free Supabase project may be paused after a period of inactivity. Restore it from the Supabase dashboard.
+- Keep your own copies of important records by downloading the statements regularly.
+- Tenant details are personal information. Follow the data protection law where you operate.
+
+---
+
+# For developers
+
+Plain HTML, CSS and JavaScript modules, with Supabase for the database and sign-in. There is no build step.
+
+To run it on your computer, open the folder with the VS Code Live Server extension. Opening `index.html` directly will not work. Add `?demo` to the address to try it without a database. To sign in locally, also add `localhost` to your Turnstile widget.
+
+To run the tests (Node.js 22.12 or newer):
+
 ```bash
 npm install
 npm test
-npm run test:coverage
 ```
-The tests use a fake backend, so they do not change the live data.
 
-## Limitations
-Only the owner can sign in. There is no "forgot password" screen yet. Rent status does not reset each month.
+The tests use a fake backend, so they do not touch your data.
 
-## One or two sentences on what I learned
-Through building this project, I strengthened my understanding of modular JavaScript organization. I also gained practical experience in how to use Figma for creating a wireframe for easier UI/UX design and how to move from a mock server to a real database with secure login.
-
-## Figma Wireframe Link
-https://www.figma.com/design/emC9kqHzezsVF5YfujKMN5/Nyumbani-Management-System-Wireframe?node-id=0-1&t=V7JVk58ssecwNgau-1
-
-## Google Slides Link
-https://docs.google.com/presentation/d/15TkdSYiSR2m42_0L2r-Pal7Rv3eMIXnYcswbI04Fcaw/edit?slide=id.p1#slide=id.p1
-
-**Updating an existing project:** run `upgrade.sql`, then `upgrade-2.sql`, once each in the Supabase SQL Editor.
-
-## Part Payments
-Use **Record a payment** on the tenant's form and enter any amount. The oldest month is paid first. Whatever does not complete a month is kept towards the next, and the balance stays in arrears. Once part payments exist, only the newest payment can be removed, so remove them newest first.
-
-## Receipts
-Open the tenant with **Edit** and click **Receipt** beside a saved payment to download a PDF.
-
-## Deposits
-Enter the deposit on the tenant's form. After they move out, open them under **Former tenants** to record deductions and the refund date. To use the deposit for unpaid rent, record a payment with the method **Deposit**.
-
-## SMS Reminders
-**Send SMS** appears beside overdue tenants. It shows the message first, and allows one reminder per tenant per day. Sending is charged per message, through either service:
-
-- [Twilio](https://www.twilio.com) for tenants in most countries. Some countries require you to register a sender first, and a trial account cannot send your own message text.
-- [Africa's Talking](https://africastalking.com) for tenants in African countries.
-
-1. Create an account with one of them.
-2. In Supabase, open **Edge Functions**, choose **Deploy a new function**, **Via Editor**, name it `send-reminder` and paste in `supabase/functions/send-reminder/index.ts`.
-3. In the function's settings, turn off **Verify JWT with legacy secret**. The function checks the sign-in itself.
-4. Under **Edge Functions**, **Secrets**, add the secrets for your service:
-   - Twilio: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` (your Twilio number, sender name or Messaging Service SID).
-   - Africa's Talking: `AT_USERNAME`, `AT_API_KEY`, and `AT_SENDER_ID` if you have a registered sender name.
-5. Outside Kenya, also add `DEFAULT_COUNTRY_CODE` (for example `44`). Numbers saved with `+` and a country code work from anywhere.
-
-With Africa's Talking, the username `sandbox` and a sandbox key test in their simulator without sending real messages. Never put a key in the website's code. Keep public sign-ups turned off, so that nobody else can spend your SMS credit.
+**Updating an older copy:** run `upgrade.sql`, then `upgrade-2.sql`, once each in the Supabase SQL Editor, before publishing the new files.
