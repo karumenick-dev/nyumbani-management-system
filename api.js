@@ -73,6 +73,15 @@ export const addTenant = tenant => add('tenants', tenant);
 export const updateTenant = (id, tenant) => update('tenants', id, tenant);
 export const removeTenant = id => remove('tenants', id);
 
+// The message is sent by the send-reminder function in Supabase, which holds the SMS key
+export async function sendReminder(tenantId, message) {
+    const { error } = await db().functions.invoke('send-reminder', { body: { tenantId, message, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone } });
+    if (!error) return;
+    if (error.context?.status === 404) throw new Error('SMS is not set up yet. Deploy the send-reminder function in Supabase.');
+    const details = await error.context?.json?.().catch(() => null);
+    throw new Error(details?.error || 'The SMS could not be sent. Try again later.');
+}
+
 export const getDefects = () => list('defects');
 export const addDefect = defect => add('defects', defect);
 export const updateDefect = (id, defect) => update('defects', id, defect);

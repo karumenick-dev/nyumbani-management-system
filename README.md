@@ -88,4 +88,29 @@ https://www.figma.com/design/emC9kqHzezsVF5YfujKMN5/Nyumbani-Management-System-W
 ## Google Slides Link
 https://docs.google.com/presentation/d/15TkdSYiSR2m42_0L2r-Pal7Rv3eMIXnYcswbI04Fcaw/edit?slide=id.p1#slide=id.p1
 
-**Updating an existing project:** run `upgrade.sql` once in the Supabase SQL Editor.
+**Updating an existing project:** run `upgrade.sql`, then `upgrade-2.sql`, once each in the Supabase SQL Editor.
+
+## Part Payments
+Use **Record a payment** on the tenant's form and enter any amount. The oldest month is paid first. Whatever does not complete a month is kept towards the next, and the balance stays in arrears. Once part payments exist, only the newest payment can be removed, so remove them newest first.
+
+## Receipts
+Open the tenant with **Edit** and click **Receipt** beside a saved payment to download a PDF.
+
+## Deposits
+Enter the deposit on the tenant's form. After they move out, open them under **Former tenants** to record deductions and the refund date. To use the deposit for unpaid rent, record a payment with the method **Deposit**.
+
+## SMS Reminders
+**Send SMS** appears beside overdue tenants. It shows the message first, and allows one reminder per tenant per day. Sending is charged per message, through either service:
+
+- [Twilio](https://www.twilio.com) for tenants in most countries. Some countries require you to register a sender first, and a trial account cannot send your own message text.
+- [Africa's Talking](https://africastalking.com) for tenants in African countries.
+
+1. Create an account with one of them.
+2. In Supabase, open **Edge Functions**, choose **Deploy a new function**, **Via Editor**, name it `send-reminder` and paste in `supabase/functions/send-reminder/index.ts`.
+3. In the function's settings, turn off **Verify JWT with legacy secret**. The function checks the sign-in itself.
+4. Under **Edge Functions**, **Secrets**, add the secrets for your service:
+   - Twilio: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` (your Twilio number, sender name or Messaging Service SID).
+   - Africa's Talking: `AT_USERNAME`, `AT_API_KEY`, and `AT_SENDER_ID` if you have a registered sender name.
+5. Outside Kenya, also add `DEFAULT_COUNTRY_CODE` (for example `44`). Numbers saved with `+` and a country code work from anywhere.
+
+With Africa's Talking, the username `sandbox` and a sandbox key test in their simulator without sending real messages. Never put a key in the website's code. Keep public sign-ups turned off, so that nobody else can spend your SMS credit.

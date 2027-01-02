@@ -1,12 +1,13 @@
 // The full-page form for adding and editing a tenant.
 import { RENT_PER_UNIT, getTotalUnits, rentOf, normalizeUnit } from './ui.js';
-import { today, monthName } from './reports.js';
+import { today, monthName, downloadReceipt } from './reports.js';
 import { getAllTenants, addTenant, updateTenant } from './api.js';
-import { formatDate, nextDueDate, passedDueDates, rentsFrom, amountOwed } from './rent.js';
+import { formatDate, nextDueDate, passedDueDates, rentsFrom, amountOwed, allocate, depositLeft } from './rent.js';
 
 let editing = null; // the tenant being edited, or null when adding
 let history = []; // payments as they will be saved
-let recordAnother = false; // true when adding a payment for a tenant who is already Paid
+let recordAnother = false; // true when "Record a payment" has been clicked
+let credit = 0; // already paid towards the oldest unpaid month
 let dueBefore; // the saved due date, moved back for each payment removed
 let onSaved = () => {};
 
@@ -36,6 +37,7 @@ const priced = rentDueDate => ({
     ...editing,
     rentDueDate,
     payments: history,
+    partPaid: credit,
     monthlyRent: Number(field('monthlyRent').value),
     rentHistory: rentHistory(),
 });
@@ -52,25 +54,43 @@ function showRentChoice() {
 function showPaymentFields() {
     const paid = field('status').value === 'Paid';
     const alreadyPaid = editing?.status === 'Paid';
-    const needed = paid && (!alreadyPaid || recordAnother);
+    // a payment can be recorded whatever the status, since it may only be part of the rent
+    const needed = recordAnother || (paid && !alreadyPaid);
     $('payment-fields').hidden = !needed;
     $('payment-fields').disabled = !needed;
-    $('add-payment').hidden = !(paid && alreadyPaid && !recordAnother);
+    $('add-payment').hidden = !(editing && !needed);
     const months = editing ? passedDueDates(editing) : 0;
     const now = priced(dueBefore);
-    if (needed && !field('amount').value) field('amount').value = months ? rentsFrom(now, 1)[0] : field('monthlyRent').value;
+    const firstRent = months || credit ? rentsFrom(now, 1)[0] : Number(field('monthlyRent').value);
+    // suggest the balance of the oldest month
+    if (needed && !field('amount').value) field('amount').value = Math.round((firstRent - credit) * 100) / 100 || '';
     // start with the oldest unpaid month
+    if (needed && !field('month').value && credit && history.at(-1)?.month) field('month').value = history.at(-1).month;
     if (needed && !field('month').value) {
         const behind = editing && passedDueDates(editing);
         field('month').value = (behind ? new Date(editing.rentDueDate).toLocaleDateString('en-CA') : today()).slice(0, 7);
     }
-    $('arrears-note').textContent = needed && months > 1
-        ? `${months} months owed (KSh ${amountOwed({ ...now, status: 'Overdue' }).toLocaleString()}). To pay several at once, enter the total.`
-        : '';
+    const notes = [];
+    if (needed && months > 1) notes.push(`${months} months owed (KSh ${amountOwed({ ...now, status: 'Overdue' }).toLocaleString()}). To pay several at once, enter the total.`);
+    if (needed && credit) notes.push(`KSh ${credit.toLocaleString()} already paid towards the oldest month.`);
+    $('arrears-note').textContent = notes.join(' ');
     showMonthWarning();
+    showSplit();
 }
 
-const monthAlreadyPaid = month => history.some(p => p.month === month);
+// a part payment alone does not make a month paid
+const monthAlreadyPaid = month => history.some(p => p.month === month && !p.part);
+
+// Says where the money will go when it is not a whole number of months
+function showSplit() {
+    const month = field('month').value;
+    const amount = Number(field('amount').value);
+    const share = !$('payment-fields').hidden && month && amount > 0 ? allocate(rentsFrom(priced(dueBefore || today()), 24), credit, amount) : null;
+    const last = share?.entries.at(-1);
+    $('split-note').textContent = last && !last.full
+        ? `Part payment: KSh ${last.amount.toLocaleString()} goes towards ${monthName(addMonths(month, share.entries.length - 1))}, and the balance stays owed.`
+        : '';
+}
 
 // "2026-11" plus 2 -> "2027-01"
 function addMonths(month, count) {
@@ -91,6 +111,8 @@ function showHistory() {
         td.textContent = text;
         return td;
     };
+    // with part payments about, each one depends on those before it, so only the newest can be removed
+    const linked = credit > 0 || history.some(p => p.part);
     const rows = history.map((payment, index) => {
         const row = document.createElement('tr');
         const remove = document.createElement('button');
@@ -99,6 +121,7 @@ function showHistory() {
         remove.textContent = 'Remove';
         remove.addEventListener('click', () => {
             const [removed] = history.splice(index, 1);
+            if (removed.part || removed.credit) credit = removed.credit || 0;
             // if that payment moved the due date on, move it back
             const earlier = removed.dueDay && nextDueDate(dueBefore, removed.dueDay, -1);
             if (earlier) {
@@ -106,11 +129,26 @@ function showHistory() {
                 dueBefore = earlier.date;
             }
             $('history-note').textContent = 'Removed when you save. If this month is now unpaid, set Rent Status to Overdue and correct the due date.';
+            field('amount').value = '';
             showHistory();
-            showMonthWarning();
+            showPaymentFields();
+        });
+        const receipt = document.createElement('button');
+        receipt.type = 'button';
+        receipt.className = 'btn-edit';
+        receipt.textContent = 'Receipt';
+        receipt.addEventListener('click', () => {
+            try {
+                downloadReceipt(editing, editing.payments.indexOf(payment));
+            } catch (error) {
+                console.error('Failed to create the receipt:', error);
+                $('form-error').textContent = 'Could not create the receipt. Check your connection and refresh the page.';
+            }
         });
         const action = document.createElement('td');
-        action.append(remove);
+        action.className = 'nowrap';
+        action.append(receipt);
+        if (!linked || index === history.length - 1) action.append(remove);
         row.append(cell(monthName(payment.month) || '-'), cell(payment.date), cell(`KSh ${payment.amount.toLocaleString()}`),
             cell(payment.method), cell(payment.reference || '-'), action);
         return row;
@@ -158,6 +196,10 @@ export async function openTenantForm(tenant = null) {
         monthlyRent: tenant ? rentOf(tenant) : RENT_PER_UNIT,
         rentDueDate: toPicker(tenant?.rentDueDate),
         status: tenant?.status || 'Overdue',
+        deposit: Number(tenant?.deposit) || '',
+        depositDeducted: Number(tenant?.depositDeducted) || '',
+        depositNote: tenant?.depositNote || '',
+        depositRefundedOn: tenant?.depositRefundedOn || '',
     };
     Object.entries(values).forEach(([name, value]) => { field(name).value = value; });
     // a tenant already saved with one name shouldn't be blocked from editing
@@ -166,14 +208,28 @@ export async function openTenantForm(tenant = null) {
     history = [...(tenant?.payments || [])];
     dueBefore = tenant?.rentDueDate;
     recordAnother = false;
+    credit = Number(tenant?.partPaid) || 0;
     $('history-note').textContent = '';
     showHistory();
     showRentChoice();
     showPaymentFields();
+    $('deposit-fields').hidden = $('deposit-fields').disabled = !tenant?.movedOut;
+    showRefund();
 
     document.querySelector('.main-workspace').classList.add('form-open');
     $('tenant-form-view').hidden = false;
     field('firstName').focus();
+}
+
+function showRefund() {
+    const left = depositLeft({
+        deposit: field('deposit').value,
+        depositDeducted: field('depositDeducted').value,
+        payments: history,
+    });
+    $('refund-note').textContent = Number(field('deposit').value)
+        ? `Left to refund: KSh ${Math.max(0, left).toLocaleString()}. To use the deposit for unpaid rent, record a payment with the method "Deposit".`
+        : '';
 }
 
 export function closeTenantForm() {
@@ -212,7 +268,13 @@ async function save() {
         rentDueDate: fromPicker(value('rentDueDate')),
         payments: history,
         rentHistory: rentHistory(),
+        partPaid: credit,
+        deposit: Number(value('deposit')) || 0,
+        depositDeducted: editing?.movedOut ? Number(value('depositDeducted')) || 0 : Number(editing?.depositDeducted) || 0,
+        depositNote: editing?.movedOut ? value('depositNote') : editing?.depositNote || '',
+        depositRefundedOn: (editing?.movedOut ? value('depositRefundedOn') : editing?.depositRefundedOn) || null,
     };
+    if (tenant.deposit < 0 || tenant.depositDeducted < 0) throw new Error('Deposit amounts cannot be negative.');
 
     if (!$('payment-fields').disabled) {
         const month = value('month');
@@ -220,33 +282,38 @@ async function save() {
         // A payment moves the due date on, unless the owner typed a different date
         const moveDate = editing && value('rentDueDate') === toPicker(dueBefore);
 
-        // The amount must cover whole months, oldest first, each at the rent of its time
+        // The money goes to the oldest month first, each at the rent of its time
         const amount = Number(value('amount'));
+        if (!(amount > 0)) throw new Error('Enter the amount received.');
         const rents = rentsFrom(priced(moveDate ? dueBefore : tenant.rentDueDate), 24);
-        let total = 0;
-        // rounding allows for cents, which computers do not add up exactly
-        const count = rents.findIndex(rent => Math.abs((total += rent) - amount) < 0.001) + 1;
-        if (!count) {
-            const two = rents[0] + rents[1];
-            throw new Error(`Enter KSh ${rents[0].toLocaleString()} for one month, KSh ${two.toLocaleString()} for two, and so on. Part payments are not supported yet.`);
-        }
-        const months = Array.from({ length: count }, (_, i) => addMonths(month, i));
+        const share = allocate(rents, credit, amount);
+        if (!share) throw new Error('That is more than 24 months of rent. Check the amount.');
+        const months = share.entries.map((entry, i) => addMonths(month, i));
         const repeated = months.find(monthAlreadyPaid);
         if (repeated && !confirm(`${monthName(repeated)} already has a payment for this tenant. Record another one?`)) return false;
 
         let usualDay = history.at(-1)?.dueDay;
 
-        // One entry for each month paid for, so the history and statements stay accurate
-        tenant.payments = [...history, ...months.map((paidMonth, i) => {
-            const payment = { date: today(), month: paidMonth, amount: rents[i], method: value('method'), reference: value('reference') };
-            const next = moveDate && nextDueDate(tenant.rentDueDate, usualDay);
+        // One entry for each month the money reaches, so the history and statements stay accurate
+        tenant.payments = [...history, ...share.entries.map((entry, i) => {
+            const payment = { date: today(), month: months[i], amount: entry.amount, method: value('method'), reference: value('reference') };
+            if (entry.credit) payment.credit = entry.credit;
+            if (!entry.full) payment.part = true;
+            // only a month paid in full moves the due date on
+            const next = entry.full && moveDate && nextDueDate(tenant.rentDueDate, usualDay);
             if (next) {
                 tenant.rentDueDate = next.date;
                 usualDay = payment.dueDay = next.day;
             }
             return payment;
         })];
+        tenant.partPaid = share.credit;
+
+        // Paid only once nothing that has fallen due is left unpaid
+        if (share.entries.some(entry => entry.full)) tenant.status = passedDueDates(tenant) ? 'Overdue' : 'Paid';
+        else tenant.status = editing?.status === 'Paid' && status === 'Paid' ? 'Paid' : 'Overdue';
     }
+    if (depositLeft(tenant) < 0) throw new Error('Deductions and rent paid from the deposit come to more than the deposit held.');
 
     if (editing) await updateTenant(editing.id, tenant);
     else await addTenant(tenant);
@@ -260,7 +327,11 @@ export function setupTenantForm(afterSave) {
     const repriced = () => { field('amount').value = ''; showRentChoice(); showPaymentFields(); };
     field('monthlyRent').addEventListener('input', repriced);
     field('keepOldRent').addEventListener('change', repriced);
-    field('month').addEventListener('change', showMonthWarning);
+    field('month').addEventListener('change', () => { showMonthWarning(); showSplit(); });
+    field('amount').addEventListener('input', showSplit);
+    field('amount').addEventListener('change', showSplit);
+    field('deposit').addEventListener('input', showRefund);
+    field('depositDeducted').addEventListener('input', showRefund);
     $('add-payment').addEventListener('click', () => {
         recordAnother = true;
         showPaymentFields();

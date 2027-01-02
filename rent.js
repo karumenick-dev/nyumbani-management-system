@@ -62,4 +62,37 @@ export function rentsFrom(tenant, count) {
     return rents;
 }
 
-export const amountOwed = tenant => rentsFrom(tenant, monthsOwed(tenant)).reduce((sum, rent) => sum + rent, 0);
+// Money is compared in cents, which computers add up exactly
+const cents = amount => Math.round((Number(amount) || 0) * 100);
+
+// partPaid is what has already been paid towards the month due on rentDueDate
+export function amountOwed(tenant) {
+    const rents = rentsFrom(tenant, monthsOwed(tenant));
+    if (!rents.length) return 0;
+    return Math.max(0, rents.reduce((sum, rent) => sum + cents(rent), 0) - cents(tenant.partPaid)) / 100;
+}
+
+// Shares a payment out, oldest month first. Any part of a month left over is carried as credit.
+// Each entry remembers the credit there was before it, so that removing it can put it back.
+// Returns null if the amount is larger than all the months given.
+export function allocate(rents, credit, amount) {
+    let held = cents(credit);
+    let left = cents(amount);
+    const entries = [];
+    for (let i = 0; left > 0; i++) {
+        if (i >= rents.length) return null;
+        const needed = Math.max(0, cents(rents[i]) - held);
+        const full = left >= needed;
+        const used = full ? needed : left;
+        entries.push({ amount: used / 100, credit: held / 100, full });
+        left -= used;
+        held = full ? 0 : held + used;
+    }
+    return { entries, credit: held / 100 };
+}
+
+// What is left of the deposit: less rent taken from it and any deductions
+export function depositLeft(tenant) {
+    const used = (tenant.payments || []).filter(p => p.method === 'Deposit').reduce((sum, p) => sum + cents(p.amount), 0);
+    return (cents(tenant.deposit) - used - cents(tenant.depositDeducted)) / 100;
+}

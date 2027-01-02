@@ -23,6 +23,8 @@
         monthlyRent: rent,
         rentDueDate: long(dueIn),
         status,
+        deposit: rent,
+        partPaid: 0,
         payments: method
             ? [{ date: iso(dueIn - 30), month: iso(dueIn - 30).slice(0, 7), amount: rent, method, reference: `DEMO-${id}` }]
             : [],
@@ -38,7 +40,7 @@
             tenant(6, 'Farida Hassan', 30000, 21, 'Paid', 'Bank'),
             tenant(7, 'Grace Wambui', 35000, 24, 'Paid', 'M-Pesa'),
             // due 40 days ago, so two months are owed
-            tenant(8, 'Hamisi Barasa', 25000, -40, 'Overdue'),
+            { ...tenant(8, 'Hamisi Barasa', 25000, -40, 'Overdue'), partPaid: 10000, payments: [{ date: iso(-38), month: iso(-40).slice(0, 7), amount: 10000, method: 'M-Pesa', reference: 'DEMO-8', part: true }] },
             { ...tenant(9, 'Imani Chebet', 25000, 10, 'Paid', 'Cash'), movedOut: iso(-20), rentDueDate: long(-5) },
         ],
         defects: [
@@ -82,7 +84,15 @@
         signOut: async () => ({ error: null }),
     };
 
-    window.supabase = { createClient: () => ({ auth, from }) };
+    // no SMS is ever sent from the demo
+    const functions = {
+        invoke: async (name, { body }) => {
+            tables.tenants.filter(t => t.id === body.tenantId).forEach(t => { t.lastReminder = iso(0); });
+            return { error: null };
+        },
+    };
+
+    window.supabase = { createClient: () => ({ auth, from, functions }) };
     window.CONFIG = { SUPABASE_URL: '', SUPABASE_KEY: '', TURNSTILE_SITE_KEY: '' };
     // the stylesheet uses this to hide Sign out and show the notice
     document.documentElement.classList.add('demo');

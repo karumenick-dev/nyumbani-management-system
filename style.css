@@ -366,6 +366,7 @@ body {
 .login-error { color: #dc2626; text-align: center; }
 /* Tenant form */
 .main-workspace.form-open > :not(.form-view) { display: none; }
+.main-workspace.form-open #former-toggle { display: none; } /* its own display rule would otherwise win */
 .form-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 20px; }
 .form-header h1 { font-size: 28px; }
 .form-header p, .form-card > p { color: #64748b; }
@@ -520,3 +521,7 @@ fieldset.form-grid legend { font-weight: 700; padding: 22px 0 16px; }
 [data-theme="dark"] :is(#change-units, #former-toggle) { color: #93c5fd; border-color: #60a5fa; }
 :is(#change-units, #former-toggle):hover { background: #2563eb; border-color: #2563eb; color: #fff; }
 [data-theme="dark"] :is(#change-units, #former-toggle):hover { color: #fff; }
+/* SMS reminder and receipt buttons */
+.btn-remind:disabled, .btn-remind:disabled:hover { opacity: 0.55; cursor: default; background: transparent; color: var(--primary-color); }
+.history-table .btn-edit { margin-right: 8px; }
+[data-theme="dark"] .btn-remind:disabled:hover { color: #93c5fd; }

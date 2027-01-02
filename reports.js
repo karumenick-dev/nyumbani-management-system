@@ -1,6 +1,6 @@
 // Downloadable statements. Each report is built as plain data first, then written to PDF, Excel or CSV.
 import { rentOf, normalizeUnit, getTotalUnits } from './ui.js';
-import { monthsOwed, amountOwed } from './rent.js';
+import { monthsOwed, amountOwed, depositLeft } from './rent.js';
 
 export const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, local time
 
@@ -20,8 +20,8 @@ export function rosterReport(tenants) {
         summary: [`Occupied units: ${tenants.length} of ${getTotalUnits()}`],
         sections: [{
             title: 'Tenants',
-            head: ['Unit', 'Tenant', 'Phone', 'Email', 'Monthly rent (KSh)', 'Rent due date', 'Status'],
-            rows: [...tenants].sort(byUnit).map(t => [t.unit, t.name, [t.phone, t.secondPhone].filter(Boolean).join(' / '), t.email || '-', rentOf(t), t.rentDueDate, t.status]),
+            head: ['Unit', 'Tenant', 'Phone', 'Email', 'Monthly rent (KSh)', 'Rent due date', 'Status', 'Deposit (KSh)'],
+            rows: [...tenants].sort(byUnit).map(t => [t.unit, t.name, [t.phone, t.secondPhone].filter(Boolean).join(' / '), t.email || '-', rentOf(t), t.rentDueDate, t.status, Number(t.deposit) || 0]),
         }],
     };
 }
@@ -34,6 +34,7 @@ export function arrearsReport(tenants) {
         .flatMap(t => (t.payments || []).map(p => ({ ...p, unit: t.unit, tenant: named(t) })))
         .sort((a, b) => a.date.localeCompare(b.date) || byUnit(a, b));
     const received = payments.reduce((sum, p) => sum + p.amount, 0);
+    const deposits = tenants.filter(t => Number(t.deposit) > 0).sort(byUnit);
     return {
         name: 'rent-and-arrears',
         title: 'Rent & Arrears Statement',
@@ -48,6 +49,15 @@ export function arrearsReport(tenants) {
                 title: 'Arrears',
                 head: ['Unit', 'Tenant', 'Phone', 'Rent due date', 'Months owed', 'Amount owed (KSh)'],
                 rows: overdue.map(t => [t.unit, named(t), t.phone, t.rentDueDate, monthsOwed(t), amountOwed(t)]),
+            },
+            {
+                title: 'Deposits',
+                head: ['Unit', 'Tenant', 'Deposit (KSh)', 'Used for rent (KSh)', 'Deducted (KSh)', 'Reason', 'Balance (KSh)', 'Refunded on'],
+                rows: deposits.map(t => {
+                    const deducted = Number(t.depositDeducted) || 0;
+                    const balance = depositLeft(t);
+                    return [t.unit, named(t), Number(t.deposit), Number(t.deposit) - deducted - balance, deducted, t.depositNote || '-', balance, t.depositRefundedOn || '-'];
+                }),
             },
         ],
     };
@@ -73,11 +83,12 @@ export function defectsReport(defects, tenants) {
 
 // One table for the accounts: every payment, then every amount still owed.
 export function arrearsCsv(report) {
-    const [payments, arrears] = report.sections;
+    const [payments, arrears, deposits] = report.sections;
     const rows = [
         ['Record', 'Date / due date', 'Month paid for', 'Unit', 'Tenant', 'Amount (KSh)', 'Method', 'Reference', 'Months owed'],
         ...payments.rows.map(r => ['Payment', ...r, '']),
         ...arrears.rows.map(([unit, tenant, , due, months, amount]) => ['Arrears', due, '', unit, tenant, amount, '', '', months]),
+        ...deposits.rows.map(([unit, tenant, amount, , , , , refunded]) => ['Deposit', refunded === '-' ? '' : refunded, '', unit, tenant, amount, '', '', '']),
     ];
     const cell = value => {
         let text = String(value ?? '');
@@ -147,4 +158,35 @@ export async function downloadExcel(report) {
     });
     const data = await book.xlsx.writeBuffer();
     save(data, fileName(report, 'xlsx'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+}
+
+// A receipt for one saved payment. The number stays the same each time it is downloaded.
+export function receiptDetails(tenant, index) {
+    const payment = tenant.payments[index];
+    const part = payment.part ? 'Part payment' : payment.credit ? 'Balance payment' : 'Full payment';
+    return {
+        number: `NYM-${tenant.id}-${index + 1}`,
+        lines: [
+            ['Received from', tenant.name],
+            ['Unit', tenant.unit],
+            ['Date received', payment.date],
+            ['Rent for', monthName(payment.month) || '-'],
+            ['Amount', money(payment.amount)],
+            ['Payment type', part],
+            ['Method', payment.method || '-'],
+            ['Reference', payment.reference || '-'],
+        ],
+    };
+}
+
+export function downloadReceipt(tenant, index) {
+    const { number, lines } = receiptDetails(tenant, index);
+    const doc = new window.jspdf.jsPDF({ format: 'a5' });
+    doc.setFontSize(18);
+    doc.text('Nyumbani: Rent Receipt', 14, 18);
+    doc.setFontSize(10);
+    doc.text(`Receipt No. ${number}`, 14, 26);
+    doc.autoTable({ startY: 31, body: lines, theme: 'grid', columnStyles: { 0: { fontStyle: 'bold', cellWidth: 38 } } });
+    doc.text(`Issued on ${today()}`, 14, doc.lastAutoTable.finalY + 10);
+    doc.save(`receipt-${number}.pdf`);
 }

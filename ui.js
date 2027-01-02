@@ -1,4 +1,5 @@
-import { monthsOwed, amountOwed } from './rent.js';
+import { monthsOwed, amountOwed, depositLeft } from './rent.js';
+import { today } from './reports.js';
 
 export const RENT_PER_UNIT = 25000; // used when a tenant has no rent of their own
 
@@ -54,7 +55,12 @@ export function renderTenantTable(tenants) {
         const statusClass = tenant.status && tenant.status.toLowerCase() === 'paid' ? 'paid' : 'overdue';
 
         const months = monthsOwed(tenant);
-        const behind = months > 1 ? ` · ${months} months` : '';
+        const behind = (months > 1 ? ` · ${months} months` : '') + (Number(tenant.partPaid) > 0 ? ' · part paid' : '');
+
+        const reminded = tenant.lastReminder === today();
+        const remind = statusClass === 'overdue'
+            ? `<button class="btn-edit btn-remind" data-id="${tenant.id}"${reminded ? ' disabled' : ''}>${reminded ? 'Reminded' : 'Send SMS'}</button>`
+            : '';
 
         row.innerHTML = `
             <td>${escapeHTML(tenant.unit)}</td>
@@ -64,6 +70,7 @@ export function renderTenantTable(tenants) {
             <td><span class="status-badge ${statusClass}">${escapeHTML(tenant.status)}${behind}</span></td>
             <td>
                 <button class="btn-edit" data-id="${tenant.id}">Edit</button>
+                ${remind}
                 <button class="btn-delete" data-id="${tenant.id}">Move out</button>
             </td>
         `;
@@ -75,14 +82,20 @@ export function renderTenantTable(tenants) {
 export function renderFormerTable(tenants) {
     tenants.sort((a, b) => b.movedOut.localeCompare(a.movedOut));
     document.querySelector('.tenant-table thead').innerHTML = `
-        <tr><th>Unit Number</th><th>Tenant Name</th><th>Contact Details</th><th>Moved Out</th><th>Still Owes</th><th>Actions</th></tr>
+        <tr><th>Unit Number</th><th>Tenant Name</th><th>Contact Details</th><th>Moved Out</th><th>Still Owes</th><th>Deposit</th><th>Actions</th></tr>
     `;
     const tableBody = document.getElementById('tenant-table-body');
-    tableBody.innerHTML = tenants.length ? '' : '<tr><td colspan="6" style="text-align: center; padding: 2rem; color: var(--text-muted);">No former tenants.</td></tr>';
+    tableBody.innerHTML = tenants.length ? '' : '<tr><td colspan="7" style="text-align: center; padding: 2rem; color: var(--text-muted);">No former tenants.</td></tr>';
 
     tenants.forEach(tenant => {
         const owed = amountOwed(tenant);
         const movedOut = new Date(`${tenant.movedOut}T00:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+        const held = depositLeft(tenant);
+        let deposit = '-';
+        if (Number(tenant.deposit)) {
+            if (tenant.depositRefundedOn) deposit = 'Settled';
+            else deposit = held > 0 ? `KSh ${held.toLocaleString()} to settle` : 'Used up';
+        }
         const row = document.createElement('tr');
         row.innerHTML = `
             <td>${escapeHTML(tenant.unit)}</td>
@@ -90,6 +103,7 @@ export function renderFormerTable(tenants) {
             <td>${escapeHTML(tenant.phone)}</td>
             <td class="nowrap">${movedOut}</td>
             <td><span class="status-badge ${owed ? 'overdue' : 'paid'}">${owed ? `KSh ${owed.toLocaleString()}` : 'Nothing'}</span></td>
+            <td class="nowrap">${deposit}</td>
             <td>
                 <button class="btn-edit" data-id="${tenant.id}">Edit</button>
                 <button class="btn-edit btn-restore" data-id="${tenant.id}">Restore</button>
@@ -195,7 +209,8 @@ export function updateDashboardStats(tenants, defects = []) {
 
 
     const paidTenants = safeTenants.filter(t => t.status && t.status.toLowerCase() === 'paid');
-    const rentCollected = totalRent(paidTenants);
+    // plus anything paid towards a month not yet paid in full
+    const rentCollected = totalRent(paidTenants) + safeTenants.reduce((sum, t) => sum + (Number(t.partPaid) || 0), 0);
 
     const overdueTenants = safeTenants.filter(t => t.status && t.status.toLowerCase() === 'overdue');
     const pendingArrears = overdueTenants.reduce((sum, t) => sum + amountOwed(t), 0);

@@ -1,10 +1,10 @@
 import { renderFormerTable, renderTenantTable, renderDefectsTable, updateDashboardStats, setTotalUnits, normalizeUnit } from './ui.js';
 import { openUnitsScreen, closeUnitsScreen, setupUnitsScreen } from './units.js';
-import { amountOwed } from './rent.js';
+import { amountOwed, depositLeft } from './rent.js';
 import { today, rosterReport, arrearsReport, defectsReport, downloadPdf, downloadExcel, downloadCsv } from './reports.js';
 import { openTenantForm, closeTenantForm, setupTenantForm } from './tenant-form.js';
 import { openDefectForm, closeDefectForm, setupDefectForm } from './defect-form.js';
-import { getTenants, getAllTenants, getFormerTenants, updateTenant, removeTenant, getDefects, removeDefect, getSession, signIn, signOut, getUnitCount, sendPasswordReset, updatePassword } from './api.js';
+import { getTenants, getAllTenants, getFormerTenants, updateTenant, removeTenant, getDefects, removeDefect, getSession, signIn, signOut, getUnitCount, sendPasswordReset, updatePassword, sendReminder } from './api.js';
 import { showCaptcha, captchaMissing, captchaToken, resetCaptcha } from './captcha.js';
 
 let showingFormer = false; // the Tenant Roster can show former tenants instead
@@ -269,6 +269,7 @@ function setupEventListeners() {
     if (tableBody) {
         tableBody.addEventListener('click', async (event) => {
             if (showingFormer) return formerAction(event.target);
+            if (event.target.classList.contains('btn-remind')) return remind(event.target);
 
             if (event.target.classList.contains('btn-delete')) {
                 const recordId = event.target.getAttribute('data-id');
@@ -294,7 +295,9 @@ function setupEventListeners() {
                         const tenantToDelete = tenants.find(t => t.id.toString() === recordId.toString());
                         if (!tenantToDelete) return;
                         const owed = amountOwed(tenantToDelete);
-                        const debt = owed ? ` They still owe KSh ${owed.toLocaleString()}.` : '';
+                        const held = depositLeft(tenantToDelete);
+                        const debt = (owed ? ` They still owe KSh ${owed.toLocaleString()}.` : '')
+                            + (held > 0 ? ` You hold KSh ${held.toLocaleString()} of their deposit; settle it under Former tenants.` : '');
 
                         if (confirm(`Move out ${tenantToDelete.name}?${debt} Their records are kept under Former tenants.`)) {
                             await updateTenant(recordId, { ...tenantToDelete, movedOut: today() });
@@ -340,6 +343,37 @@ function setupEventListeners() {
     }
 }
 
+// Shows the SMS to be sent, and sends it once the owner agrees
+async function remind(button) {
+    const id = button.getAttribute('data-id');
+    button.disabled = true; // stops a double click sending twice
+    try {
+        const tenant = (await getTenants()).find(t => t.id.toString() === id);
+        const owed = tenant ? amountOwed(tenant) : 0;
+        const message = owed && reminderText(tenant, owed);
+        if (!message || !confirm(`Send this SMS to ${tenant.name} on ${tenant.phone}?\n\n${message}`)) {
+            button.disabled = false;
+            return;
+        }
+        await sendReminder(tenant.id, message);
+        button.textContent = 'Reminded';
+        alert(document.documentElement.classList.contains('demo')
+            ? 'This is the demo, so no SMS was sent.'
+            : `SMS sent to ${tenant.name}.`);
+    } catch (error) {
+        console.error('Failed to send the reminder:', error);
+        button.disabled = false;
+        alert(error.message);
+    }
+}
+
+function reminderText(tenant, owed) {
+    const due = new Date(tenant.rentDueDate);
+    const coming = !Number.isNaN(due.getTime()) && due.toLocaleDateString('en-CA') >= today();
+    const state = coming ? `is due on ${tenant.rentDueDate}` : 'is overdue';
+    return `Hello ${tenant.name.trim().split(/\s+/)[0]}, your rent for unit ${tenant.unit} ${state}. Amount due: KSh ${owed.toLocaleString('en-KE')}. Kindly pay soon. Thank you. - Nyumbani`;
+}
+
 // Edit, Restore and Delete in the former tenants list
 async function formerAction(button) {
     const id = button.getAttribute('data-id');
@@ -358,7 +392,9 @@ async function formerAction(button) {
         } else if (button.classList.contains('btn-edit')) {
             await openTenantForm(tenant);
         } else if (button.classList.contains('btn-delete')) {
-            if (confirm(`Permanently delete ${tenant.name}? Their payment history will be lost. This cannot be undone.`)) {
+            const held = depositLeft(tenant);
+            const unsettled = held > 0 && !tenant.depositRefundedOn ? ` KSh ${held.toLocaleString()} of their deposit is not marked as refunded.` : '';
+            if (confirm(`Permanently delete ${tenant.name}?${unsettled} Their payment history will be lost. This cannot be undone.`)) {
                 await removeTenant(id);
                 await showFormer();
             }

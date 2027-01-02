@@ -14,7 +14,13 @@ create table public.tenants (
     "secondPhone" text,
     "monthlyRent" numeric(12,2) not null default 25000 check ("monthlyRent" > 0),
     "movedOut" date,
-    "rentHistory" jsonb not null default '[]'
+    "rentHistory" jsonb not null default '[]',
+    "partPaid" numeric(12,2) not null default 0 check ("partPaid" >= 0),
+    deposit numeric(12,2) not null default 0 check (deposit >= 0),
+    "depositDeducted" numeric(12,2) not null default 0 check ("depositDeducted" >= 0),
+    "depositNote" text,
+    "depositRefundedOn" date,
+    "lastReminder" date
 );
 
 -- One current tenant per unit

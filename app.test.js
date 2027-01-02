@@ -7,14 +7,14 @@ import { JSDOM } from 'jsdom';
 
 const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
 
-let db, requests, answers, alerts, signedIn, offline, account, config, turnstile, sentToken, resetRequest;
+let reminders, reminderError, db, requests, answers, alerts, signedIn, offline, account, config, turnstile, sentToken, resetRequest;
 
 // main.js registers one start-up handler when imported; capture it so each test can run it on a fresh page
 let start;
 globalThis.document = { addEventListener: (event, handler) => { start = handler; } };
 await import('./main.js');
-const { nextDueDate, passedDueDates, amountOwed } = await import('./rent.js');
-const { arrearsReport, arrearsCsv, defectsReport } = await import('./reports.js');
+const { nextDueDate, passedDueDates, amountOwed, allocate, depositLeft } = await import('./rent.js');
+const { arrearsReport, arrearsCsv, defectsReport, receiptDetails, today } = await import('./reports.js');
 
 beforeEach(() => {
     db = {
@@ -25,6 +25,8 @@ beforeEach(() => {
         defects: [{ id: '1', unit: '01', description: 'Leaking tap', status: 'IN PROGRESS' }],
     };
     requests = [];
+    reminders = [];
+    reminderError = null;
     answers = [];
     alerts = [];
     signedIn = true;
@@ -64,6 +66,7 @@ function query(table) {
 const fakeSupabase = {
     createClient: () => ({
         from: query,
+        functions: { invoke: async (name, { body }) => { reminders.push({ name, ...body }); return { error: reminderError }; } },
         auth: {
             getSession: async () => ({ data: { session: signedIn ? {} : null } }),
             signInWithPassword: async ({ password, options }) => {
@@ -151,8 +154,8 @@ test('records the payment and the rent for a tenant added as Paid', async () => 
 
 for (const [label, changes, expected] of [
     ['a blank name', { firstName: '  ' }, /marked \*/],
-    ['a part payment', { status: 'Paid', amount: '100' }, /Part payments/],
-    ['one and a half months', { status: 'Paid', monthlyRent: '10000', amount: '15000' }, /Part payments/],
+    ['a payment of more than two years', { status: 'Paid', monthlyRent: '100', amount: '100000' }, /24 months/],
+    ['more rent from the deposit than is held', { status: 'Paid', method: 'Deposit', deposit: '1000' }, /deposit/i],
 ]) {
     test(`rejects ${label} in the tenant form`, async () => {
         await startApp();
@@ -650,4 +653,133 @@ test('demo mode only switches on with ?demo, and keeps changes in memory', async
     await client.from('tenants').delete().eq('id', 2);
     await client.from('tenants').insert({ name: 'New', unit: '09' });
     assert.deepEqual((await tenants()).map(t => t.name).filter(n => ['Changed', 'New', 'Baraka Mwangi'].includes(n)), ['Changed', 'New']);
+});
+// Brian owes from 5 November 2099, at KSh 25,000 a month
+async function payBrian(amount, extra = {}) {
+    await openView(0);
+    await click(document.querySelectorAll('.btn-edit')[1]);
+    await click($('#add-payment'));
+    fill({ month: '', ...extra });
+    fill({ amount });
+    if (!$('#tenant-form').elements.month.value) fill({ month: '2099-11' });
+}
+
+test('a part payment leaves the balance owed, and the balance completes the month', async () => {
+    db.tenants[1].rentDueDate = 'November 5, 2099';
+    await startApp();
+    await payBrian('15000');
+    assert.match(text('#split-note'), /Part payment: KSh 15,000 goes towards November 2099/);
+    await click($('#form-save'));
+    let brian = db.tenants[1];
+    assert.deepEqual([brian.status, brian.partPaid, brian.rentDueDate], ['Overdue', 15000, 'November 5, 2099']);
+    assert.equal(text('#pending-arrears-value'), 'KSH 10,000');
+    assert.equal(text('#rent-collected-value'), 'KSH 40,000');
+    assert.match(text('#tenant-table-body'), /part paid/);
+
+    await click(document.querySelectorAll('.btn-edit')[1]);
+    await click($('#add-payment'));
+    assert.equal($('#tenant-form').elements.amount.value, '10000');
+    assert.equal($('#tenant-form').elements.month.value, '2099-11');
+    assert.equal(text('#month-warning'), '');
+    await click($('#form-save'));
+    brian = db.tenants[1];
+    assert.deepEqual([brian.status, brian.partPaid, brian.rentDueDate], ['Paid', 0, 'December 5, 2099']);
+    assert.deepEqual(brian.payments.map(p => [p.month, p.amount]), [['2099-11', 15000], ['2099-11', 10000]]);
+    assert.equal(receiptDetails(brian, 0).lines[5][1], 'Part payment');
+    assert.equal(receiptDetails(brian, 1).lines[5][1], 'Balance payment');
+    assert.equal(receiptDetails(brian, 1).number, 'NYM-2-2');
+});
+
+test('money over a month is carried to the next, and removing it puts everything back', async () => {
+    db.tenants[1].rentDueDate = 'November 5, 2099';
+    await startApp();
+    await payBrian('40000');
+    await click($('#form-save'));
+    assert.deepEqual(db.tenants[1].payments.map(p => [p.month, p.amount]), [['2099-11', 25000], ['2099-12', 15000]]);
+    assert.deepEqual([db.tenants[1].status, db.tenants[1].partPaid, db.tenants[1].rentDueDate], ['Paid', 15000, 'December 5, 2099']);
+
+    await click(document.querySelectorAll('.btn-edit')[1]);
+    assert.equal(document.querySelectorAll('#history-rows .btn-delete').length, 1); // newest only
+    await click($('#history-rows .btn-delete'));
+    assert.equal(document.querySelectorAll('#history-rows .btn-delete').length, 1);
+    await click($('#history-rows .btn-delete'));
+    await click($('#form-save'));
+    assert.deepEqual([db.tenants[1].partPaid, db.tenants[1].rentDueDate, db.tenants[1].payments.length], [0, 'November 5, 2099', 0]);
+});
+
+test('a part payment on a tenant months behind comes off the total owed', async () => {
+    db.tenants[1].rentDueDate = monthsAgo(3);
+    const months = passedDueDates(db.tenants[1]);
+    await startApp();
+    await payBrian('30000');
+    await click($('#form-save'));
+    assert.equal(text('#pending-arrears-value'), `KSH ${(months * 25000 - 30000).toLocaleString()}`);
+    assert.equal(db.tenants[1].status, 'Overdue');
+});
+
+test('shares out money in cents without losing any', () => {
+    assert.deepEqual(allocate([1000.28, 1000.28], 0.08, 1000.3), {
+        entries: [{ amount: 1000.2, credit: 0.08, full: true }, { amount: 0.1, credit: 0, full: false }],
+        credit: 0.1,
+    });
+    assert.equal(allocate([100], 0, 101), null);
+});
+
+test('a deposit can pay rent on moving out, and the rest is settled', async () => {
+    Object.assign(db.tenants[1], { rentDueDate: 'January 5, 2020', movedOut: '2020-01-20', status: 'Overdue', deposit: 40000 });
+    await startApp();
+    await click($('#former-toggle'));
+    assert.match(text('#tenant-table-body'), /KSh 40,000 to settle/);
+    await click($('.btn-edit'));
+    assert.equal($('#deposit-fields').hidden, false);
+    await click($('#add-payment'));
+    fill({ method: 'Deposit', amount: '25000' });
+    fill({ depositDeducted: '5000', depositNote: 'Broken window', depositRefundedOn: '2020-01-25' });
+    await click($('#form-save'));
+    const brian = db.tenants[1];
+    assert.equal(depositLeft(brian), 10000);
+    assert.match(text('#tenant-table-body'), /Settled/);
+    assert.deepEqual(arrearsReport(db.tenants).sections[2].rows[0].slice(2), [40000, 25000, 5000, 'Broken window', 10000, '2020-01-25']);
+    assert.match(arrearsCsv(arrearsReport(db.tenants)), /"Deposit","2020-01-25"/);
+});
+
+test('deposit settlement is only shown once a tenant has moved out', async () => {
+    await startApp();
+    await click($('.btn-edit'));
+    assert.equal($('#deposit-fields').hidden, true);
+    fill({ deposit: '25000' });
+    await click($('#form-save'));
+    assert.equal(db.tenants[0].deposit, 25000);
+    assert.equal(db.tenants[0].depositRefundedOn, null);
+});
+
+test('an SMS reminder is shown first, then sent for an overdue tenant only', async () => {
+    db.tenants[1].rentDueDate = monthsAgo(1);
+    await startApp();
+    assert.equal(document.querySelectorAll('.btn-remind').length, 1);
+    globalThis.confirm = () => false;
+    await click($('.btn-remind'));
+    assert.equal(reminders.length, 0);
+    let shown;
+    globalThis.confirm = message => { shown = message; return true; };
+    await click($('.btn-remind'));
+    assert.equal(reminders[0].name, 'send-reminder');
+    assert.equal(reminders[0].tenantId, '2');
+    assert.match(reminders[0].message, /^Hello Brian, your rent for unit 02 is overdue\. Amount due: KSh /);
+    assert.match(shown, /0700000002/);
+    assert.match(alerts.at(-1), /SMS sent to Brian/);
+});
+
+test('a reminder that fails explains why and can be retried', async () => {
+    reminderError = { context: { status: 404 } };
+    await startApp();
+    await click($('.btn-remind'));
+    assert.match(alerts.at(-1), /not set up yet/);
+    assert.equal($('.btn-remind').disabled, false);
+});
+
+test('a tenant reminded today cannot be sent another', async () => {
+    db.tenants[1].lastReminder = today();
+    await startApp();
+    assert.equal($('.btn-remind').disabled, true);
 });

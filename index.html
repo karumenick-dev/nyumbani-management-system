@@ -156,6 +156,7 @@
                         <label class="field"><span>Monthly Rent (KSh) *</span><input type="number" name="monthlyRent" required min="1" step="any"></label>
                         <label class="field"><span>Next Rent Due Date *</span><input type="date" name="rentDueDate" ></label>
                         <label class="field"><span>Rent Status *</span><select name="status"><option>Overdue</option><option>Paid</option></select></label>
+                        <label class="field"><span>Deposit Held (KSh)</span><input type="number" name="deposit" min="0" step="any"></label>
                         <label id="keep-rent" class="check-field full-width" hidden><input type="checkbox" name="keepOldRent" checked> <span id="keep-rent-text"></span></label>
                     </div>
                     <div id="payment-history" hidden>
@@ -168,15 +169,23 @@
                         </div>
                         <p id="history-note" class="form-note"></p>
                     </div>
-                    <button type="button" id="add-payment" class="btn-secondary" hidden>+ Record another payment</button>
+                    <button type="button" id="add-payment" class="btn-secondary" hidden>+ Record a payment</button>
                     <fieldset id="payment-fields" class="form-grid" hidden disabled>
                         <legend>Payment received</legend>
                         <label class="field"><span>Month Paid For *</span><input type="month" name="month" required></label>
                         <label class="field"><span>Amount (KSh) *</span><input type="number" name="amount" required min="1" step="any"></label>
-                        <label class="field"><span>Method</span><select name="method"><option>M-Pesa</option><option>Bank</option><option>Cash</option></select></label>
+                        <label class="field"><span>Method</span><select name="method"><option>M-Pesa</option><option>Bank</option><option>Cash</option><option>Deposit</option></select></label>
                         <label class="field"><span>Reference / Receipt No.</span><input type="text" name="reference" ></label>
                         <p id="arrears-note" class="form-note" role="status"></p>
+                        <p id="split-note" class="form-note" role="status"></p>
                         <p id="month-warning" class="form-note" role="status"></p>
+                    </fieldset>
+                    <fieldset id="deposit-fields" class="form-grid" hidden disabled>
+                        <legend>Deposit settlement</legend>
+                        <label class="field"><span>Deducted (KSh)</span><input type="number" name="depositDeducted" min="0" step="any"></label>
+                        <label class="field"><span>Reason for Deduction</span><input type="text" name="depositNote"></label>
+                        <label class="field"><span>Refunded On</span><input type="date" name="depositRefundedOn"></label>
+                        <p id="refund-note" class="form-note" role="status"></p>
                     </fieldset>
                     <p id="form-error" class="login-error" role="alert"></p>
                     <div class="form-actions">
