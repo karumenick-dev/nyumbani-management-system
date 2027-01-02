@@ -14,6 +14,7 @@ async function showFormerLink(onRoster) {
     const link = document.getElementById('former-toggle');
     const count = onRoster ? (await getFormerTenants()).length : 0;
     link.hidden = !count && !showingFormer;
+    link.classList.toggle('back', showingFormer); // swaps the icon
     link.textContent = showingFormer ? 'Back to current tenants' : `Former tenants (${count})`;
 }
 
