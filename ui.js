@@ -1,4 +1,4 @@
-import { monthsOwed } from './rent.js';
+import { monthsOwed, amountOwed } from './rent.js';
 
 export const RENT_PER_UNIT = 25000; // used when a tenant has no rent of their own
 
@@ -64,6 +64,35 @@ export function renderTenantTable(tenants) {
             <td><span class="status-badge ${statusClass}">${escapeHTML(tenant.status)}${behind}</span></td>
             <td>
                 <button class="btn-edit" data-id="${tenant.id}">Edit</button>
+                <button class="btn-delete" data-id="${tenant.id}">Move out</button>
+            </td>
+        `;
+        tableBody.appendChild(row);
+    });
+}
+
+// Tenants who have moved out. Their payments and any debt stay on record.
+export function renderFormerTable(tenants) {
+    tenants.sort((a, b) => b.movedOut.localeCompare(a.movedOut));
+    document.querySelector('.tenant-table thead').innerHTML = `
+        <tr><th>Unit Number</th><th>Tenant Name</th><th>Contact Details</th><th>Moved Out</th><th>Still Owes</th><th>Actions</th></tr>
+    `;
+    const tableBody = document.getElementById('tenant-table-body');
+    tableBody.innerHTML = tenants.length ? '' : '<tr><td colspan="6" style="text-align: center; padding: 2rem; color: var(--text-muted);">No former tenants.</td></tr>';
+
+    tenants.forEach(tenant => {
+        const owed = amountOwed(tenant);
+        const movedOut = new Date(`${tenant.movedOut}T00:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+        const row = document.createElement('tr');
+        row.innerHTML = `
+            <td>${escapeHTML(tenant.unit)}</td>
+            <td class="nowrap">${escapeHTML(tenant.name)}</td>
+            <td>${escapeHTML(tenant.phone)}</td>
+            <td class="nowrap">${movedOut}</td>
+            <td><span class="status-badge ${owed ? 'overdue' : 'paid'}">${owed ? `KSh ${owed.toLocaleString()}` : 'Nothing'}</span></td>
+            <td>
+                <button class="btn-edit" data-id="${tenant.id}">Edit</button>
+                <button class="btn-edit btn-restore" data-id="${tenant.id}">Restore</button>
                 <button class="btn-delete" data-id="${tenant.id}">Delete</button>
             </td>
         `;
@@ -169,7 +198,7 @@ export function updateDashboardStats(tenants, defects = []) {
     const rentCollected = totalRent(paidTenants);
 
     const overdueTenants = safeTenants.filter(t => t.status && t.status.toLowerCase() === 'overdue');
-    const pendingArrears = overdueTenants.reduce((sum, t) => sum + rentOf(t) * monthsOwed(t), 0);
+    const pendingArrears = overdueTenants.reduce((sum, t) => sum + amountOwed(t), 0);
 
     const rentCollectedElement = document.getElementById('rent-collected-value');
     if (rentCollectedElement) {

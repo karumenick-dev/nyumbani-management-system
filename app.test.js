@@ -13,7 +13,7 @@ let db, requests, answers, alerts, signedIn, offline, account, config, turnstile
 let start;
 globalThis.document = { addEventListener: (event, handler) => { start = handler; } };
 await import('./main.js');
-const { nextDueDate, passedDueDates } = await import('./rent.js');
+const { nextDueDate, passedDueDates, amountOwed } = await import('./rent.js');
 const { arrearsReport, arrearsCsv, defectsReport } = await import('./reports.js');
 
 beforeEach(() => {
@@ -152,7 +152,7 @@ test('records the payment and the rent for a tenant added as Paid', async () => 
 for (const [label, changes, expected] of [
     ['a blank name', { firstName: '  ' }, /marked \*/],
     ['a part payment', { status: 'Paid', amount: '100' }, /Part payments/],
-    ['one and a half months', { status: 'Paid', monthlyRent: '10000', amount: '15000' }, /multiple/],
+    ['one and a half months', { status: 'Paid', monthlyRent: '10000', amount: '15000' }, /Part payments/],
 ]) {
     test(`rejects ${label} in the tenant form`, async () => {
         await startApp();
@@ -185,10 +185,86 @@ test('Back closes the form without saving', async () => {
     assert.equal(requests.length, 0);
 });
 
-test('deletes a tenant', async () => {
+test('Move out keeps the record and payments, and frees the unit', async () => {
+    db.tenants[0].payments = [{ date: '2026-01-02', month: '2026-01', amount: 25000, method: 'Cash' }];
     await startApp();
     await click($('.btn-delete'));
-    assert.deepEqual(db.tenants.map(t => t.name), ['Brian']);
+    assert.equal(db.tenants.length, 2);
+    assert.ok(db.tenants[0].movedOut);
+    assert.doesNotMatch(text('#tenant-table-body'), /Asha/);
+    assert.equal(text('#former-toggle'), 'Former tenants (1)');
+
+    const statement = arrearsReport(db.tenants);
+    assert.equal(statement.sections[0].rows[0][3], 'Asha (moved out)');
+
+    await click($('#add-tenant-btn'));
+    assert.ok(unitChoices().includes('01'));
+    await click($('#form-back'));
+
+    await click($('#former-toggle'));
+    assert.match(text('#tenant-table-body'), /Asha/);
+    await click($('.btn-restore'));
+    assert.equal(db.tenants[0].movedOut, null);
+    assert.match(text('#tenant-table-body'), /Asha/);
+});
+
+test('a former tenant stops being charged, can still pay what they owe, and can be deleted for good', async () => {
+    Object.assign(db.tenants[1], { rentDueDate: 'January 5, 2020', movedOut: '2020-02-20', status: 'Overdue' });
+    await startApp();
+    assert.match(text('#pending-arrears-value'), /KSH 0/);
+    await click($('#former-toggle'));
+    assert.match(text('#tenant-table-body'), /KSh 50,000/); // January and February 2020 only
+
+    await click($('.btn-edit'));
+    assert.equal(text('#form-title'), 'Former Tenant');
+    fill({ status: 'Paid', amount: '50000' });
+    await click($('#form-save'));
+    assert.equal(db.tenants[1].payments.length, 2);
+    assert.equal(db.tenants[1].movedOut, '2020-02-20');
+    assert.match(text('#tenant-table-body'), /Nothing/);
+
+    await click($('.btn-delete'));
+    assert.deepEqual(db.tenants.map(t => t.name), ['Asha']);
+});
+
+// Brian owes the 1st of each of the last three months or so; his rent is then raised
+async function raiseRent(keep) {
+    const now = new Date();
+    db.tenants[1].rentDueDate = new Date(now.getFullYear(), now.getMonth() - 2, 1)
+        .toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+    db.tenants[1].monthlyRent = 25000;
+    const months = passedDueDates(db.tenants[1]);
+    await startApp();
+    await openView(1);
+    await click($('.btn-edit'));
+    fill({ monthlyRent: '30000' });
+    $('[name="monthlyRent"]').dispatchEvent(new window.Event('input', { bubbles: true }));
+    assert.equal($('#keep-rent').hidden, false);
+    if (!keep) $('[name="keepOldRent"]').checked = false;
+    await click($('#form-save'));
+    return months;
+}
+
+test('raising the rent leaves unpaid months at the old price', async () => {
+    const months = await raiseRent(true);
+    assert.equal(text('#pending-arrears-value'), `KSH ${(months * 25000).toLocaleString()}`);
+    assert.equal(db.tenants[1].rentHistory[0].rent, 25000);
+    assert.equal(amountOwed({ ...db.tenants[1], status: 'Overdue', rentDueDate: 'January 1, 2099' }), 30000);
+});
+
+test('unticking the box treats the old rent as a mistake', async () => {
+    const months = await raiseRent(false);
+    assert.equal(text('#pending-arrears-value'), `KSH ${(months * 30000).toLocaleString()}`);
+});
+
+test('a payment across a rent change charges each month its own rent', async () => {
+    Object.assign(db.tenants[1], { rentDueDate: 'November 5, 2099', monthlyRent: 30000, rentHistory: [{ before: '2099-12-01', rent: 25000 }] });
+    await startApp();
+    await openView(1);
+    await click($('.btn-edit'));
+    fill({ status: 'Paid', month: '2099-11', amount: '55000' });
+    await click($('#form-save'));
+    assert.deepEqual(db.tenants[1].payments.map(p => p.amount), [25000, 30000]);
 });
 
 test('Edit under Rent & Arrears opens the tenant form and records the payment', async () => {
@@ -569,7 +645,7 @@ test('demo mode only switches on with ?demo, and keeps changes in memory', async
     assert.equal(demo.CONFIG.SUPABASE_URL, '');
     const client = demo.supabase.createClient();
     const tenants = async () => (await client.from('tenants').select('*').order('id')).data;
-    assert.equal((await tenants()).length, 8);
+    assert.equal((await tenants()).length, 9);
     await client.from('tenants').update({ name: 'Changed' }).eq('id', 1).select().single();
     await client.from('tenants').delete().eq('id', 2);
     await client.from('tenants').insert({ name: 'New', unit: '09' });

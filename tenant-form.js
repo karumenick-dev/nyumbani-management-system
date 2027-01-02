@@ -1,8 +1,8 @@
 // The full-page form for adding and editing a tenant.
 import { RENT_PER_UNIT, getTotalUnits, rentOf, normalizeUnit } from './ui.js';
 import { today, monthName } from './reports.js';
-import { getTenants, addTenant, updateTenant } from './api.js';
-import { formatDate, nextDueDate, passedDueDates } from './rent.js';
+import { getAllTenants, addTenant, updateTenant } from './api.js';
+import { formatDate, nextDueDate, passedDueDates, rentsFrom, amountOwed } from './rent.js';
 
 let editing = null; // the tenant being edited, or null when adding
 let history = []; // payments as they will be saved
@@ -23,6 +23,31 @@ function fromPicker(value) {
     return formatDate(new Date(`${value}T00:00:00`));
 }
 
+const rentChanged = () => Boolean(editing) && Number(field('monthlyRent').value) !== rentOf(editing);
+
+// Old rents to remember: months that fell due before a change keep the old price
+function rentHistory() {
+    const past = editing?.rentHistory || [];
+    return rentChanged() && field('keepOldRent').checked ? [...past, { before: today(), rent: rentOf(editing) }] : past;
+}
+
+// The tenant as the form would price them, counting from the given due date
+const priced = rentDueDate => ({
+    ...editing,
+    rentDueDate,
+    payments: history,
+    monthlyRent: Number(field('monthlyRent').value),
+    rentHistory: rentHistory(),
+});
+
+function showRentChoice() {
+    const months = editing ? passedDueDates(editing) : 0;
+    $('keep-rent').hidden = !(rentChanged() && months);
+    if (!$('keep-rent').hidden) {
+        $('keep-rent-text').textContent = `Charge the ${months} unpaid month${months > 1 ? 's' : ''} at the old rent (KSh ${rentOf(editing).toLocaleString()}). Untick if the old amount was a mistake.`;
+    }
+}
+
 // Payment details are asked for when a tenant changes to Paid, or when another payment is added
 function showPaymentFields() {
     const paid = field('status').value === 'Paid';
@@ -31,16 +56,16 @@ function showPaymentFields() {
     $('payment-fields').hidden = !needed;
     $('payment-fields').disabled = !needed;
     $('add-payment').hidden = !(paid && alreadyPaid && !recordAnother);
-    if (needed && !field('amount').value) field('amount').value = field('monthlyRent').value;
+    const months = editing ? passedDueDates(editing) : 0;
+    const now = priced(dueBefore);
+    if (needed && !field('amount').value) field('amount').value = months ? rentsFrom(now, 1)[0] : field('monthlyRent').value;
     // start with the oldest unpaid month
     if (needed && !field('month').value) {
         const behind = editing && passedDueDates(editing);
         field('month').value = (behind ? new Date(editing.rentDueDate).toLocaleDateString('en-CA') : today()).slice(0, 7);
     }
-    const months = editing ? passedDueDates(editing) : 0;
-    const rent = Number(field('monthlyRent').value);
     $('arrears-note').textContent = needed && months > 1
-        ? `${months} months owed (KSh ${(months * rent).toLocaleString()}). To pay several at once, enter the total.`
+        ? `${months} months owed (KSh ${amountOwed({ ...now, status: 'Overdue' }).toLocaleString()}). To pay several at once, enter the total.`
         : '';
     showMonthWarning();
 }
@@ -95,6 +120,11 @@ function showHistory() {
 
 // Offers only the empty units, plus the tenant's own unit when editing
 function listUnits(tenants) {
+    // someone who has moved out keeps the unit they had
+    if (editing?.movedOut) {
+        field('unit').replaceChildren(new window.Option(editing.unit, editing.unit));
+        return;
+    }
     const taken = new Set(tenants.filter(t => t.id !== editing?.id).map(t => normalizeUnit(t.unit)));
     const units = Array.from({ length: getTotalUnits() }, (_, i) => String(i + 1).padStart(2, '0'))
         .filter(unit => !taken.has(normalizeUnit(unit)));
@@ -112,11 +142,11 @@ function listUnits(tenants) {
 }
 
 export async function openTenantForm(tenant = null) {
-    const tenants = await getTenants();
+    const tenants = (await getAllTenants()).filter(t => !t.movedOut);
     editing = tenant;
     $('tenant-form').reset();
     $('form-error').textContent = '';
-    $('form-title').textContent = tenant ? 'Edit Tenant' : 'Add Tenant';
+    $('form-title').textContent = tenant?.movedOut ? 'Former Tenant' : tenant ? 'Edit Tenant' : 'Add Tenant';
 
     const [firstName = '', ...others] = (tenant?.name || '').trim().split(/\s+/);
     const values = {
@@ -138,6 +168,7 @@ export async function openTenantForm(tenant = null) {
     recordAnother = false;
     $('history-note').textContent = '';
     showHistory();
+    showRentChoice();
     showPaymentFields();
 
     document.querySelector('.main-workspace').classList.add('form-open');
@@ -160,12 +191,12 @@ async function save() {
     if (!value('firstName') || (field('lastName').required && !value('lastName')) || !value('phone') || !unit || !value('rentDueDate')) throw new Error('Fill in all the fields marked *.');
     if (!(monthlyRent > 0)) throw new Error('Monthly rent must be more than zero.');
 
-    const tenants = await getTenants();
+    const tenants = await getAllTenants();
     // saving over a newer copy would lose whatever was recorded there
     if (editing && JSON.stringify(tenants.find(t => t.id === editing.id)) !== JSON.stringify(editing)) {
         throw new Error('This tenant was changed or deleted somewhere else. Go back and open it again.');
     }
-    if (tenants.some(t => t.id !== editing?.id && normalizeUnit(t.unit) === normalizeUnit(unit))) {
+    if (!editing?.movedOut && tenants.some(t => !t.movedOut && t.id !== editing?.id && normalizeUnit(t.unit) === normalizeUnit(unit))) {
         throw new Error(`Unit ${unit} is already occupied.`);
     }
 
@@ -180,28 +211,34 @@ async function save() {
         email: value('email'),
         rentDueDate: fromPicker(value('rentDueDate')),
         payments: history,
+        rentHistory: rentHistory(),
     };
 
     if (!$('payment-fields').disabled) {
         const month = value('month');
         if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('Choose the month being paid for.');
+        // A payment moves the due date on, unless the owner typed a different date
+        const moveDate = editing && value('rentDueDate') === toPicker(dueBefore);
+
+        // The amount must cover whole months, oldest first, each at the rent of its time
         const amount = Number(value('amount'));
-        // rounding allows for cents: 3000.30 / 1000.10 is not exactly 3 to a computer
-        const count = Math.round(amount / monthlyRent);
-        if (Math.abs(count * monthlyRent - amount) > 0.001 || count < 1 || count > 24) {
-            throw new Error(`Enter KSh ${monthlyRent.toLocaleString()} for one month, or a multiple of it for several. Part payments are not supported yet.`);
+        const rents = rentsFrom(priced(moveDate ? dueBefore : tenant.rentDueDate), 24);
+        let total = 0;
+        // rounding allows for cents, which computers do not add up exactly
+        const count = rents.findIndex(rent => Math.abs((total += rent) - amount) < 0.001) + 1;
+        if (!count) {
+            const two = rents[0] + rents[1];
+            throw new Error(`Enter KSh ${rents[0].toLocaleString()} for one month, KSh ${two.toLocaleString()} for two, and so on. Part payments are not supported yet.`);
         }
         const months = Array.from({ length: count }, (_, i) => addMonths(month, i));
         const repeated = months.find(monthAlreadyPaid);
         if (repeated && !confirm(`${monthName(repeated)} already has a payment for this tenant. Record another one?`)) return false;
 
-        // A payment moves the due date on, unless the owner typed a different date
-        const moveDate = editing && value('rentDueDate') === toPicker(dueBefore);
         let usualDay = history.at(-1)?.dueDay;
 
         // One entry for each month paid for, so the history and statements stay accurate
-        tenant.payments = [...history, ...months.map(paidMonth => {
-            const payment = { date: today(), month: paidMonth, amount: monthlyRent, method: value('method'), reference: value('reference') };
+        tenant.payments = [...history, ...months.map((paidMonth, i) => {
+            const payment = { date: today(), month: paidMonth, amount: rents[i], method: value('method'), reference: value('reference') };
             const next = moveDate && nextDueDate(tenant.rentDueDate, usualDay);
             if (next) {
                 tenant.rentDueDate = next.date;
@@ -219,6 +256,10 @@ async function save() {
 export function setupTenantForm(afterSave) {
     onSaved = afterSave;
     field('status').addEventListener('change', showPaymentFields);
+    // a different rent changes what is owed, so work the amount out again
+    const repriced = () => { field('amount').value = ''; showRentChoice(); showPaymentFields(); };
+    field('monthlyRent').addEventListener('input', repriced);
+    field('keepOldRent').addEventListener('change', repriced);
     field('month').addEventListener('change', showMonthWarning);
     $('add-payment').addEventListener('click', () => {
         recordAnother = true;

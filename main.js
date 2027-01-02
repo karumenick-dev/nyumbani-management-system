@@ -1,10 +1,34 @@
-import { renderTenantTable, renderDefectsTable, updateDashboardStats, setTotalUnits } from './ui.js';
+import { renderFormerTable, renderTenantTable, renderDefectsTable, updateDashboardStats, setTotalUnits, normalizeUnit } from './ui.js';
 import { openUnitsScreen, closeUnitsScreen, setupUnitsScreen } from './units.js';
-import { rosterReport, arrearsReport, defectsReport, downloadPdf, downloadExcel, downloadCsv } from './reports.js';
+import { amountOwed } from './rent.js';
+import { today, rosterReport, arrearsReport, defectsReport, downloadPdf, downloadExcel, downloadCsv } from './reports.js';
 import { openTenantForm, closeTenantForm, setupTenantForm } from './tenant-form.js';
 import { openDefectForm, closeDefectForm, setupDefectForm } from './defect-form.js';
-import { getTenants, removeTenant, getDefects, removeDefect, getSession, signIn, signOut, getUnitCount, sendPasswordReset, updatePassword } from './api.js';
+import { getTenants, getAllTenants, getFormerTenants, updateTenant, removeTenant, getDefects, removeDefect, getSession, signIn, signOut, getUnitCount, sendPasswordReset, updatePassword } from './api.js';
 import { showCaptcha, captchaMissing, captchaToken, resetCaptcha } from './captcha.js';
+
+let showingFormer = false; // the Tenant Roster can show former tenants instead
+
+// The link under the totals, only on the Tenant Roster
+async function showFormerLink(onRoster) {
+    const link = document.getElementById('former-toggle');
+    const count = onRoster ? (await getFormerTenants()).length : 0;
+    link.hidden = !count && !showingFormer;
+    link.textContent = showingFormer ? 'Back to current tenants' : `Former tenants (${count})`;
+}
+
+async function showFormer() {
+    showingFormer = true;
+    renderFormerTable(await getFormerTenants());
+    document.querySelector('.page-title').textContent = 'Former Tenants';
+    document.getElementById('add-tenant-btn').style.display = 'none';
+    document.getElementById('download-pdf').hidden = true;
+    const tenants = await getTenants();
+    updateDashboardStats(tenants, await getDefects());
+    await showFormerLink(true);
+}
+
+const showRoster = () => document.querySelector('.nav-item').click();
 
 document.addEventListener('DOMContentLoaded', async () => {
     console.log("Nyumbani Management System initialized.");
@@ -12,7 +36,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     setupSidebarNavigation();
     setupDownloads();
     setupLogin();
-    setupTenantForm(() => document.querySelector('.nav-item.active').click());
+    setupTenantForm(() => showingFormer ? showFormer() : document.querySelector('.nav-item.active').click());
+    document.getElementById('former-toggle').addEventListener('click', async () => {
+        try {
+            if (showingFormer) showRoster();
+            else await showFormer();
+        } catch (error) {
+            console.error('Failed to show former tenants:', error);
+            alert('Could not load former tenants. Check your connection and try again.');
+        }
+    });
     setupDefectForm(refreshDefects);
     setupUnitsScreen(showDashboard);
 
@@ -73,6 +106,8 @@ async function showDashboard() {
     document.getElementById('download-excel').hidden = true;
     document.getElementById('download-csv').hidden = true;
 
+    showingFormer = false;
+    document.getElementById('download-pdf').hidden = false;
     await loadAppData();
 }
 
@@ -160,7 +195,8 @@ function setupDownloads() {
         document.getElementById(id).addEventListener('click', async () => {
             const view = document.querySelector('.nav-item.active').innerText.trim();
             try {
-                const tenants = await getTenants();
+                // the accounts include former tenants
+                const tenants = view.includes('Rent & Arrears') ? await getAllTenants() : await getTenants();
                 let report;
                 if (view.includes('Residential Defects')) report = defectsReport(await getDefects(), tenants);
                 else if (view.includes('Rent & Arrears')) report = arrearsReport(tenants);
@@ -180,6 +216,7 @@ async function loadAppData() {
         const defects = await getDefects();
         renderTenantTable(tenants);
         updateDashboardStats(tenants, defects);
+        await showFormerLink(true);
 
         const addTenantBtn = document.getElementById('add-tenant-btn');
         const addDefectBtn = document.getElementById('add-defect-btn');
@@ -230,7 +267,8 @@ function setupEventListeners() {
     const tableBody = document.getElementById('tenant-table-body');
     if (tableBody) {
         tableBody.addEventListener('click', async (event) => {
-            
+            if (showingFormer) return formerAction(event.target);
+
             if (event.target.classList.contains('btn-delete')) {
                 const recordId = event.target.getAttribute('data-id');
                 const activeNav = document.querySelector('.nav-item.active');
@@ -253,14 +291,17 @@ function setupEventListeners() {
                         }
                     } else {
                         const tenantToDelete = tenants.find(t => t.id.toString() === recordId.toString());
-                        const tenantName = tenantToDelete ? tenantToDelete.name : `tenant record ID ${recordId}`;
+                        if (!tenantToDelete) return;
+                        const owed = amountOwed(tenantToDelete);
+                        const debt = owed ? ` They still owe KSh ${owed.toLocaleString()}.` : '';
 
-                        if (confirm(`Are you sure you want to delete ${tenantName}? Their payment history will be deleted too, so download the Rent & Arrears statement first.`)) {
-                            await removeTenant(recordId);
+                        if (confirm(`Move out ${tenantToDelete.name}?${debt} Their records are kept under Former tenants.`)) {
+                            await updateTenant(recordId, { ...tenantToDelete, movedOut: today() });
                             const updatedTenants = await getTenants();
                             const updatedDefects = await getDefects();
                             renderTenantTable(updatedTenants);
                             updateDashboardStats(updatedTenants, updatedDefects);
+                            await showFormerLink(true);
                         }
                     }
                 } catch (error) {
@@ -298,6 +339,35 @@ function setupEventListeners() {
     }
 }
 
+// Edit, Restore and Delete in the former tenants list
+async function formerAction(button) {
+    const id = button.getAttribute('data-id');
+    if (!id) return;
+    try {
+        const tenant = (await getFormerTenants()).find(t => t.id.toString() === id);
+        if (!tenant) return;
+
+        if (button.classList.contains('btn-restore')) {
+            if ((await getTenants()).some(t => normalizeUnit(t.unit) === normalizeUnit(tenant.unit))) {
+                alert(`Unit ${tenant.unit} is occupied, so ${tenant.name} cannot be restored to it.`);
+            } else if (confirm(`Restore ${tenant.name} to unit ${tenant.unit}? Only do this if they were moved out by mistake.`)) {
+                await updateTenant(id, { ...tenant, movedOut: null });
+                showRoster();
+            }
+        } else if (button.classList.contains('btn-edit')) {
+            await openTenantForm(tenant);
+        } else if (button.classList.contains('btn-delete')) {
+            if (confirm(`Permanently delete ${tenant.name}? Their payment history will be lost. This cannot be undone.`)) {
+                await removeTenant(id);
+                await showFormer();
+            }
+        }
+    } catch (error) {
+        console.error('Failed to update a former tenant:', error);
+        alert('That did not work. Check your connection and try again.');
+    }
+}
+
 function setupSidebarNavigation() {
     const navItems = document.querySelectorAll('.nav-item');
     const pageTitle = document.querySelector('.page-title');
@@ -312,6 +382,8 @@ function setupSidebarNavigation() {
 
             navItems.forEach(nav => nav.classList.remove('active'));
             item.classList.add('active');
+            showingFormer = false;
+            document.getElementById('download-pdf').hidden = false;
 
             const sectionName = item.innerText.trim();
 
@@ -344,6 +416,7 @@ function setupSidebarNavigation() {
                 }
 
                 updateDashboardStats(tenants, defects);
+                await showFormerLink(!sectionName.includes('Residential Defects') && !isAccounts);
 
             } catch (error) {
                 console.error(`Failed to load view for ${sectionName}:`, error);

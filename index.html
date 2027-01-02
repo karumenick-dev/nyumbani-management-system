@@ -113,6 +113,8 @@
                 </div>
             </section>
 
+            <button type="button" id="former-toggle" class="link-button" hidden>Former tenants</button>
+
             <!----- Tenant Roster Table Section ----->
             <section class="table-container">
                 <table class="tenant-table">
@@ -154,6 +156,7 @@
                         <label class="field"><span>Monthly Rent (KSh) *</span><input type="number" name="monthlyRent" required min="1" step="any"></label>
                         <label class="field"><span>Next Rent Due Date *</span><input type="date" name="rentDueDate" ></label>
                         <label class="field"><span>Rent Status *</span><select name="status"><option>Overdue</option><option>Paid</option></select></label>
+                        <label id="keep-rent" class="check-field full-width" hidden><input type="checkbox" name="keepOldRent" checked> <span id="keep-rent-text"></span></label>
                     </div>
                     <div id="payment-history" hidden>
                         <h3>Payment history</h3>

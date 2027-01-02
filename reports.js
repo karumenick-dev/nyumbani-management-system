@@ -1,6 +1,6 @@
 // Downloadable statements. Each report is built as plain data first, then written to PDF, Excel or CSV.
 import { rentOf, normalizeUnit, getTotalUnits } from './ui.js';
-import { monthsOwed } from './rent.js';
+import { monthsOwed, amountOwed } from './rent.js';
 
 export const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, local time
 
@@ -27,16 +27,17 @@ export function rosterReport(tenants) {
 }
 
 export function arrearsReport(tenants) {
+    // former tenants stay in the accounts: their payments, and anything they still owe
+    const named = t => t.movedOut ? `${t.name} (moved out)` : t.name;
     const overdue = tenants.filter(isOverdue).sort(byUnit);
     const payments = tenants
-        .flatMap(t => (t.payments || []).map(p => ({ ...p, unit: t.unit, tenant: t.name })))
+        .flatMap(t => (t.payments || []).map(p => ({ ...p, unit: t.unit, tenant: named(t) })))
         .sort((a, b) => a.date.localeCompare(b.date) || byUnit(a, b));
-    const owed = t => rentOf(t) * monthsOwed(t);
     const received = payments.reduce((sum, p) => sum + p.amount, 0);
     return {
         name: 'rent-and-arrears',
         title: 'Rent & Arrears Statement',
-        summary: [`Payments recorded: ${money(received)}`, `Outstanding arrears: ${money(overdue.reduce((sum, t) => sum + owed(t), 0))}`],
+        summary: [`Payments recorded: ${money(received)}`, `Outstanding arrears: ${money(overdue.reduce((sum, t) => sum + amountOwed(t), 0))}`],
         sections: [
             {
                 title: 'Payments received',
@@ -46,7 +47,7 @@ export function arrearsReport(tenants) {
             {
                 title: 'Arrears',
                 head: ['Unit', 'Tenant', 'Phone', 'Rent due date', 'Months owed', 'Amount owed (KSh)'],
-                rows: overdue.map(t => [t.unit, t.name, t.phone, t.rentDueDate, monthsOwed(t), owed(t)]),
+                rows: overdue.map(t => [t.unit, named(t), t.phone, t.rentDueDate, monthsOwed(t), amountOwed(t)]),
             },
         ],
     };

@@ -39,6 +39,7 @@
             tenant(7, 'Grace Wambui', 35000, 24, 'Paid', 'M-Pesa'),
             // due 40 days ago, so two months are owed
             tenant(8, 'Hamisi Barasa', 25000, -40, 'Overdue'),
+            { ...tenant(9, 'Imani Chebet', 25000, 10, 'Paid', 'Cash'), movedOut: iso(-20), rentDueDate: long(-5) },
         ],
         defects: [
             { id: 1, unit: '02', description: 'Leaking kitchen tap', status: 'Pending', reportedDate: iso(-4), fixedDate: null, tenantName: null },

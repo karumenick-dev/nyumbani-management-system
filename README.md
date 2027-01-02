@@ -19,6 +19,10 @@ https://karumenick-dev.github.io/nyumbani-management-system/
 
 * Demo: [Try it without signing in](https://karumenick-dev.github.io/nyumbani-management-system/?demo). It uses made-up data held in the browser and never touches the database.
 
+* Former Tenants: "Move out" keeps a tenant's payments and any debt on record, and frees the unit. No rent falls due after the move-out date.
+
+* Rent Changes: Months that fell due before a change keep the old rent.
+
 * Dark Mode: The app starts in light mode. A button in the header switches to dark until you next sign in.
 
 * Monthly Reset: A Paid tenant becomes Overdue the day after their due date. Recording a payment moves the due date on a month. Arrears count every month missed since the due date, and paying several months at once records one entry per month.
@@ -83,3 +87,5 @@ https://www.figma.com/design/emC9kqHzezsVF5YfujKMN5/Nyumbani-Management-System-W
 
 ## Google Slides Link
 https://docs.google.com/presentation/d/15TkdSYiSR2m42_0L2r-Pal7Rv3eMIXnYcswbI04Fcaw/edit?slide=id.p1#slide=id.p1
+
+**Updating an existing project:** run `upgrade.sql` once in the Supabase SQL Editor.

@@ -66,7 +66,9 @@ const update = (table, id, row) => run(db().from(table).update(changesOnly(row))
 const remove = (table, id) => run(db().from(table).delete().eq('id', id));
 
 // Every screen and statement reads tenants through here, so the monthly reset applies everywhere
-export const getTenants = async () => (await list('tenants')).map(applyMonthlyReset);
+export const getAllTenants = async () => (await list('tenants')).map(applyMonthlyReset);
+export const getTenants = async () => (await getAllTenants()).filter(t => !t.movedOut);
+export const getFormerTenants = async () => (await getAllTenants()).filter(t => t.movedOut);
 export const addTenant = tenant => add('tenants', tenant);
 export const updateTenant = (id, tenant) => update('tenants', id, tenant);
 export const removeTenant = id => remove('tenants', id);

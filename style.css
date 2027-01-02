@@ -498,3 +498,8 @@ fieldset.form-grid legend { font-weight: 700; padding: 22px 0 16px; }
 .demo-banner { display: none; }
 .demo .demo-banner { display: block; padding: 10px 16px; border-radius: 8px; background: #fef3c7; color: #78350f; text-align: center; font-weight: 600; }
 .demo #sign-out-btn { display: none; }
+/* Rent change choice and the former tenants link */
+.check-field { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; }
+.check-field[hidden] { display: none; }
+.check-field input { margin-top: 4px; }
+#former-toggle { align-self: flex-start; }
